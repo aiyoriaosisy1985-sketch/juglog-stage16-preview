@@ -3781,18 +3781,42 @@ function validateBackup(data){
  if(ver===2){if(!Number.isSafeInteger(data.manifest.checkpointCount)||data.manifest.checkpointCount!==(data.checkpoints?.length??-1))throw Error('チェックポイント件数に不整合があります');validateBackupCheckpoints(data.checkpoints,ordered)}
  return ordered;
 }
+// Stage23: source sequence is retained separately from the destination sequence.
+function stage23PrepareIndividual(data,offset=0){
+ const m=data?.manifest;
+ if(m?.backupFormatVersion!==3||m.scope!=='session'||typeof m.sessionId!=='string'||!m.sessionId||!Array.isArray(data.events)||!data.events.length||m.eventCount!==data.events.length||!Array.isArray(data.checkpoints)||m.checkpointCount!==data.checkpoints.length)throw Error('個別バックアップ形式が不正です');
+ const rows=data.events.slice().sort((a,b)=>a?.commitSequence-b?.commitSequence);
+ let previous=0;
+ const events=rows.map((e,i)=>{
+  if(!e||e.sessionId!==m.sessionId||!Number.isSafeInteger(e.commitSequence)||e.commitSequence<=previous)throw Error('個別実戦のID・連番が不正です');
+  previous=e.commitSequence;
+  if(e.originalCommitSequence!==undefined&&(!Number.isSafeInteger(e.originalCommitSequence)||e.originalCommitSequence<=0))throw Error('原本連番が不正です');
+  return {...e,originalCommitSequence:e.originalCommitSequence??e.commitSequence,commitSequence:i+1};
+ });
+ const checkpoints=data.checkpoints.map(cp=>{
+  if(!cp||cp.sessionId!==m.sessionId||!Number.isSafeInteger(cp.commitSequence)||cp.commitSequence<0)throw Error('個別チェックポイントが不正です');
+  if(cp.originalCommitSequence!==undefined&&(!Number.isSafeInteger(cp.originalCommitSequence)||cp.originalCommitSequence<0))throw Error('原本チェックポイント連番が不正です');
+  let n=0;while(n<rows.length&&rows[n].commitSequence<=cp.commitSequence)n++;
+  return {...cp,originalCommitSequence:cp.originalCommitSequence??cp.commitSequence,commitSequence:n};
+ });
+ validateBackup({manifest:{backupFormatVersion:2,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints});
+ if(events.filter(e=>e.type==='SESSION_CREATED').length!==1)throw Error('個別実戦の作成記録が不正です');
+ const state=replay(events).get(m.sessionId);
+ if(!state||state.status!=='CLOSED_CONFIRMED')throw Error('個別復元は終了確定済み実戦のみ対応しています');
+ return {events:events.map(e=>({...e,commitSequence:e.commitSequence+offset})),checkpoints:checkpoints.map(cp=>({...cp,commitSequence:cp.commitSequence+offset}))};
+}
 async function p8ValidateBackupFile(f){
  validatedImport=null;$('restoreBtn').disabled=true;$('importPreview').textContent='';
  try{
   if(!f)throw Error('JSONファイルを選択してください');
   if(f.size>BACKUP_MAX_BYTES)throw Error('20MiBを超えるファイルは安全のため読み込めません');
-  const data=JSON.parse(await f.text()),events=validateBackup(data),stats=backupStats(events);
+  const data=JSON.parse(await f.text()),individual=data?.manifest?.backupFormatVersion===3,prepared=individual?stage23PrepareIndividual(data):null,events=prepared?prepared.events:validateBackup(data),stats=backupStats(events);
   if(events.length===0)throw Error('実戦イベントのないJSONは復元対象外です');
-  validatedImport={events,checkpoints:data.manifest.backupFormatVersion===2?validateBackupCheckpoints(data.checkpoints,events):[],filename:f.name};
-  $('importResult').textContent=`構造検証OK：イベント${events.length}件・チェックポイント${validatedImport.checkpoints.length}件。復元は空のDB限定です。`;
+  validatedImport={events,checkpoints:prepared?prepared.checkpoints:data.manifest.backupFormatVersion===2?validateBackupCheckpoints(data.checkpoints,events):[],filename:f.name,individual,source:individual?data:null};
+  $('importResult').textContent=`構造検証OK：イベント${events.length}件・チェックポイント${validatedImport.checkpoints.length}件。${individual?'個別実戦を追加します。':'復元は空のDB限定です。'}`;
   $('importPreview').textContent=`ファイル：${f.name}／実戦${stats.sessionCount}件／イベント${stats.eventCount}件／チェックポイント${validatedImport.checkpoints.length}件／作成日時：${data.manifest.exportedAt||'記載なし'}。現在のデータは変更していません。`;
   $('restoreBtn').disabled=false;
-  return Object.freeze({ok:true,filename:f.name,eventCount:events.length,sessionCount:stats.sessionCount,checkpointCount:validatedImport.checkpoints.length});
+  return Object.freeze({ok:true,filename:f.name,eventCount:events.length,sessionCount:stats.sessionCount,checkpointCount:validatedImport.checkpoints.length,individual});
  }catch(err){$('importResult').textContent='検証失敗：'+err.message;return Object.freeze({ok:false,reason:err.message})}
 }
 $('importFile').onchange=async e=>{if(e.target.files[0])await p8ValidateBackupFile(e.target.files[0]);};
@@ -3804,15 +3828,16 @@ $('restoreBtn').onclick=async()=>{
  if(!validatedImport||!writer||busy||pending.length||readCheckpointPending()||document.hidden){alert('入力権限・未保存操作・画面状態を確認してください');return}
  let existing;
  try{existing=await allEvents()}catch(err){$('importResult').textContent='復元前のDB確認に失敗しました（復元は開始していません）：'+err.message;return}
- if(existing.length){alert('実戦データが存在します。安全のため上書き・統合は行いません。');return}
+ if(existing.length&&!validatedImport.individual){alert('実戦データが存在します。安全のため上書き・統合は行いません。');return}
+ if(validatedImport.individual){const incoming=validatedImport.events[0].sessionId;if(existing.some(e=>e.sessionId===incoming)){ $('importResult').textContent='登録済み実戦のため追加を拒否しました。既存記録は変更していません。';return; }}
  // Confirmation is rendered by D07F, not by a hidden iframe.
  let approved=false;
  try{
-  const request=Object.freeze({filename:validatedImport.filename,eventCount:validatedImport.events.length});
+  const request=Object.freeze({filename:validatedImport.filename,eventCount:validatedImport.events.length,individual:validatedImport.individual});
   if(window.parent!==window&&typeof window.parent.__d07fConfirmRestore==='function'){
    approved=await window.parent.__d07fConfirmRestore(request);
   }else if(window.parent===window){
-   approved=confirm(`検証済み「${request.filename}」の${request.eventCount}件を空の実戦DBへ復元しますか？`);
+   approved=confirm(`検証済み「${request.filename}」の${request.eventCount}件を${request.individual?'既存記録を保持して追加':'空の実戦DBへ復元'}しますか？`);
   }
  }catch(_error){approved=false}
  if(!approved)return;
@@ -3826,17 +3851,33 @@ $('restoreBtn').onclick=async()=>{
   const es=t.objectStore('events'),ms=t.objectStore('metadata');
   const current=(await req(ms.get('lease')))?.value;
   if(current?.ownerId!==clientId||current.epoch!==epoch||current.expiresAt<Date.now())throw Error('入力権限が失効しました');
-  if(await req(es.count())!==0)throw Error('復元前に別のイベントが保存されました');
+  const count=await req(es.count());
+  if(!restoreData.individual&&count!==0)throw Error('復元前に別のイベントが保存されました');
   const priorCheckpointRecord=await req(ms.get(checkpointKey));
   // An existing malformed checkpoint value must never be treated as an empty collection.
   if(priorCheckpointRecord!==undefined&&priorCheckpointRecord!==null){
    if(!Array.isArray(priorCheckpointRecord.value))throw Error('既存チェックポイントの形式が不正です。復元・上書きを中止しました');
-   if(priorCheckpointRecord.value.length!==0)throw Error('既存チェックポイントがあるため復元できません');
+   if(!restoreData.individual&&priorCheckpointRecord.value.length!==0)throw Error('既存チェックポイントがあるため復元できません');
   }
-  stage23WriteDerived(t,restoreData.events,null);
-  for(const e of restoreData.events)es.add(e);
-  if(restoreData.checkpoints.length)ms.put({key:checkpointKey,value:restoreData.checkpoints});
-  ms.put({key:'sequence',value:restoreData.events.length});
+  if(restoreData.individual){
+   const [existingRows,last]=await Promise.all([req(es.getAll()),req(ms.get('sequence'))]);
+   if(existingRows.length!==count||(last?.value??0)!==count)throw Error('既存DB連番が不正です');
+   const incoming=stage23PrepareIndividual(restoreData.source,count);
+   const sid=incoming.events[0].sessionId;
+   if(existingRows.some(e=>e.sessionId===sid))throw Error('登録済み実戦です');
+   const combined=existingRows.concat(incoming.events),cps=(priorCheckpointRecord?.value??[]).concat(incoming.checkpoints);
+   validateBackup({manifest:{backupFormatVersion:2,eventCount:combined.length,checkpointCount:cps.length},events:combined,checkpoints:cps});
+   stage23WriteDerived(t,incoming.events,sid);
+   for(const e of incoming.events)es.add(e);
+   if(cps.length)ms.put({key:checkpointKey,value:cps});
+   ms.put({key:'sequence',value:combined.length});
+   ms.delete(STAGE23_SCOPE_KEY);
+  }else{
+   stage23WriteDerived(t,restoreData.events,null);
+   for(const e of restoreData.events)es.add(e);
+   if(restoreData.checkpoints.length)ms.put({key:checkpointKey,value:restoreData.checkpoints});
+   ms.put({key:'sequence',value:restoreData.events.length});
+  }
   await txPromise(t);
  }catch(err){
   if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}
@@ -3887,7 +3928,7 @@ async function stage23ExportSession(){
  if(blob.size>BACKUP_MAX_BYTES)throw Error('20MiBの上限を超えています');
  const filename=backupName(now).replace('_backup_','_session_'),url=URL.createObjectURL(blob),a=document.createElement('a');
  try{a.href=url;a.download=filename;document.body.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
- return '個別JSON書き出し開始：'+filename+'（イベント'+events.length+'件）。現版では個別復元未対応です。保存完了はファイルアプリで確認してください。';
+ return '個別JSON書き出し開始：'+filename+'（イベント'+events.length+'件）。個別復元は終了確定済み実戦のみ対応します。保存完了はファイルアプリで確認してください。';
 }
 window.__p8BackupApi=Object.freeze({
  exportSession:async()=>{try{return await stage23ExportSession()}catch(e){return '個別書き出し失敗：'+e.message}},
