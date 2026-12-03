@@ -500,16 +500,21 @@ document.querySelectorAll('[data-p8-tool]').forEach(button=>button.addEventListe
 }));
 // D07F session management uses P31's committed event writer; never synthetic clicks.
 const sessionSelect=document.getElementById('p8-session-select');
+let stage23SessionOptionsSignature=null;
 function populateSessionSelect(){
  try{
   const state=frame.contentWindow?.__p8SessionApi?.state();if(!state)return;
   const keep=sessionSelect.value;
   const pendingChoice=!!sessionSelect.dataset.userChoice && state.sessions.some(x=>x.id===keep);
+  const optionsSignature=JSON.stringify(state.sessions.map(x=>[x.id,x.date,x.store,x.number,x.status]));
+  if(optionsSignature!==stage23SessionOptionsSignature){
   sessionSelect.replaceChildren();
   for(const item of state.sessions){
    const option=document.createElement('option');option.value=item.id;
    option.textContent=`${item.date}｜${item.store}｜${item.number?item.number+'番台':'台番号未登録'}（${({ACTIVE:'実戦中',PAUSED:'一時中断中',CLOSED_PENDING:'実戦終了（確認待ち）',CLOSED_CONFIRMED:'実戦終了',CLOSED:'実戦終了'})[item.status]||item.status}）`;
    sessionSelect.append(option);
+  }
+  stage23SessionOptionsSignature=optionsSignature;
   }
   // P31 owns the active session. Never override its selection with a stale DOM value.
   if(pendingChoice)sessionSelect.value=keep;
@@ -672,9 +677,9 @@ p8UpdateDialogViewport();
 createDialog.querySelector('form').addEventListener('submit',e=>{if(directPending)e.preventDefault();});
 document.querySelectorAll('[data-p8-session-action]').forEach(btn=>btn.addEventListener('click',()=>void directSessionTransition(btn.dataset.p8SessionAction)));
 sessionSelect.addEventListener('change',()=>{sessionSelect.dataset.userChoice='true';});
-document.getElementById('p8-session-switch-btn')?.addEventListener('click',()=>{
+document.getElementById('p8-session-switch-btn')?.addEventListener('click',async()=>{
  if(p8WriteBlocked()){sessionStatusEl.textContent='未照合の保存状態があります。';return;}
- const result=frame.contentWindow?.__p8SessionApi?.select(sessionSelect.value);
+ const result=await frame.contentWindow?.__p8SessionApi?.select(sessionSelect.value);
  if(result?.status==='selected'){delete sessionSelect.dataset.userChoice;sessionStatusEl.textContent='選択した実戦を開きました。';populateSessionSelect();sync();}
  else sessionStatusEl.textContent='実戦を切り替えられません。保存状態を確認してください。';
 });
@@ -736,7 +741,7 @@ for(const [id,n] of [['p8-quick50',50],['p8-quick100',100],['p8-stage14-minus10'
 // Stage14 Candidate3: hide the legacy -50G shortcut; retain P31 cancellation API for historical records.
 // UI preference only; never retroactively changes any GAMES_RECORDED event or inference denominator.
 const measuredEl=document.getElementById('p8-measured');
-const measuredPrefix='juglog_stage19_test_20261126_measure_session_v1:';
+const measuredPrefix='juglog_stage23_isolated_20261202_measure_session_v1:';
 let lastMeasuredSession=null;
 function currentMeasuredSession(){try{return frame.contentWindow?.__p8SessionApi?.state()?.selectedId||null;}catch{return null;}}
 function setMeasuredPreference(id,checked){try{localStorage.setItem(measuredPrefix+id,checked?'true':'false');}catch{}}
@@ -913,8 +918,8 @@ if(signature!==lastSignature){
 // Stage12: primary rates are personal-session rates, independent of hall observations.
 // Never use hall totals or measured-role denominator for bonus probabilities.
 try{
- const view=frame.contentWindow?.__p8ViewsApi?.snapshot();
- const sess=view?.ok?view.session:null;
+ const api=frame.contentWindow?.__p8ViewsApi;
+ const sess=typeof api?.personalSummary==='function'?api.personalSummary():(()=>{const view=api?.snapshot();return view?.ok?view.session:null;})();
  if(sess){
   const g=Number(sess.personalG),bb=Number(sess.bb),rb=Number(sess.rb);
   const format=(n)=>Number.isFinite(g)&&g>0&&Number.isFinite(n)&&n>0?'1/'+(g/n).toFixed(2):'—';
@@ -943,6 +948,8 @@ if(directUncertain||hasJournal()){
 // Read-only tab projections. No direct IndexedDB access and no inferred payout/setting values.
 const esc=v=>String(v??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 let lastViewSignature='';
+let stage23LastViewApi=null,stage23LastViewRevision=null;
+function stage23ShouldSkipSnapshot(api,revision,signature){return !!revision&&api===stage23LastViewApi&&revision===stage23LastViewRevision&&!!signature&&signature!=='NONE';}
 let historyDetailId=null;
 function renderSessionHistory(){
  const container=document.getElementById('p8-history-content');if(!container)return;
@@ -987,7 +994,7 @@ function renderSessionHistory(){
    if(!foregroundUnchanged(confirmationEpoch)||p8WriteBlocked()){advice.textContent='保存状態が変わりました。切り替えを中止しました。';return;}
    // Switching the active session is a selection operation, not an event write.
    // P31 retains ownership of the verified selection rules.
-   const result=api.select(chosen.id);
+   const result=await api.select(chosen.id);
    if(result?.status==='selected'){
      historyDetailId=chosen.id;lastViewSignature='';sync();renderSessionHistory();
      sessionStatusEl.textContent='操作対象を切り替えました。';
@@ -1074,13 +1081,13 @@ function renderSessionHistory(){
 function syncDataTabs(){
  const guess=document.getElementById('p8-guess-summary'),graph=document.getElementById('p8-graph-content'),history=document.getElementById('p8-history-content');
  if(!guess||!graph||!history)return;
- let snapshot;try{snapshot=frame.contentWindow?.__p8ViewsApi?.snapshot();}catch(_e){}
+ let api,revision,snapshot;try{api=frame.contentWindow?.__p8ViewsApi;revision=api?.revision?.();if(stage23ShouldSkipSnapshot(api,revision,lastViewSignature))return;snapshot=api?.snapshot();}catch(_e){}
  if(!snapshot?.ok){
   if(lastViewSignature!=='NONE'){guess.textContent=graph.textContent=history.textContent='実戦が選択されていません。台一覧から実戦を選択してください。';lastViewSignature='NONE';}
   renderSessionHistory();
   return;
  }
- const signature=JSON.stringify(snapshot);if(signature===lastViewSignature)return;lastViewSignature=signature;
+ const signature=JSON.stringify(snapshot);if(signature===lastViewSignature){if(api!==stage23LastViewApi||revision!==stage23LastViewRevision)renderSessionHistory();stage23LastViewApi=api;stage23LastViewRevision=revision;return;}
  const s=snapshot.session,ev=snapshot.events;
  const rate=(count)=>s.personalG>0&&!s.hasUnmeasuredG&&s.measuredG===s.personalG&&count>0?'1/'+(s.measuredG/count).toFixed(2):'—';
  guess.innerHTML=`<p class="p8-provenance">データ元：選択中の実戦／確定記録</p><div class="p8-data-grid"><div>本人G<strong>${esc(s.personalG)}</strong></div><div>BB / RB<strong>${esc(s.bb)} / ${esc(s.rb)}</strong></div><div>ぶどう<strong>${esc(s.grape)}　${esc(rate(s.grape))}</strong></div><div>チェリー<strong>${esc(s.cherry)}　${esc(rate(s.cherry))}</strong></div></div><p>小役実測G：${esc(s.measuredG)} ／ 本人G：${esc(s.personalG)}</p><p>小役確率：${s.hasUnmeasuredG||s.measuredG!==s.personalG?'全ゲーム実測条件を満たさないため未算出':'全ゲーム実測時のみ算出'}</p><p class="p8-provenance">BB・RB限定の参考推測と、小役を含む暫定参考推測は別々に表示します。ぶどうは全ゲーム実測などの条件を満たす場合のみ使用し、チェリーは選択時のみ総合参考推測に使用します。</p>`;
@@ -1125,7 +1132,7 @@ function syncDataTabs(){
  const cherryDerived=window.JGLStage13CherryAuto?.derive(ev,{cherry:s.cherry,grape:s.grape,
    measuredG:s.measuredG,measuredComplete});
  const cherryAvailable=cherryRefAvailable && cherryDerived?.ok===true;
- const prefKey='juglog_stage19_test_20261126_cherry_option_fix2_v1:'+encodeURIComponent(s.id);
+ const prefKey='juglog_stage23_isolated_20261202_cherry_option_fix2_v1:'+encodeURIComponent(s.id);
  let remembered=false;try{remembered=window.localStorage.getItem(prefKey)==='true';}catch(_e){}
  const cherryWanted=cherryAvailable && remembered;
  const combined=window.JGLStage13Estimator?.estimate({machine:stage13Machine,...bonusScope,
@@ -1181,8 +1188,9 @@ function syncDataTabs(){
  const labels={SESSION_CREATED:'実戦開始',SEGMENT_STARTED:'区間開始',GAMES_RECORDED:'G数追加',GRAPE_COUNTED:'ぶどう',CHERRY_COUNTED:'チェリー',BONUS_AWARDED:'ボーナス当選',BONUS_COMPLETED:'ボーナス終了',HALL_SNAPSHOT_RECORDED:'ホール観測',SESSION_PAUSED:'一時中断',SESSION_RESUMED:'再開',SESSION_CLOSED_PENDING:'終了申請',SESSION_CLOSED_CONFIRMED:'終了確定',BONUS_REVIEW_CONFIRMED:'当選契機確認'};
  const recent=ev.slice(-20).reverse();
  renderSessionHistory();
+ lastViewSignature=signature;stage23LastViewApi=api;stage23LastViewRevision=revision;
 }
-frame.addEventListener('load',()=>{sync();syncDataTabs();});
+frame.addEventListener('load',()=>{lastViewSignature='';stage23LastViewApi=null;stage23LastViewRevision=null;stage23SessionOptionsSignature=null;populateSessionSelect();sync();syncDataTabs();});
 syncCompletion();
 setInterval(()=>{sync();syncDataTabs();updateDirectButtons();},1200);
 })();

@@ -1837,8 +1837,8 @@ module.exports={inspectInput,classifyBatchSnapshot,classifyBatchIndexedDB,batchP
 return module.exports;})();
 return modules.batch;})();</script>
 <script src="./interval-analysis.js"></script><script src="./emergency-recovery.js"></script><script src="./safety-test.js"></script><script src="./guess-engine.js"></script><script src="./graph-engine.js"></script><script src="./finance-engine.js"></script><script src="./card-engine.js"></script><script src="./audit-engine.js"></script><script src="./preseat-engine.js"></script><script>
-(()=>{'use strict';const themeSaved=(()=>{try{return localStorage.getItem('juglog_stage19_test_20261126_theme')||'auto'}catch{return 'auto'}})();document.documentElement.dataset.theme=['auto','light','dark'].includes(themeSaved)?themeSaved:'auto';const $=id=>document.getElementById(id),UID=()=>crypto.randomUUID(), DB='juglog_stage19_test_20261126_db',clientId=UID();let leaseReason='入力権限を確認しています',leaseWaitSeconds=null;let db=null,active=(()=>{try{return localStorage.getItem('juglog_stage19_test_20261126_active_session')||null}catch{return null}})(),writer=false,epoch=null,leaseChecking=false,leaseTask=null,busy=false,pending=[],view=[],project=null,historyExpanded=false,currentTab='play',validatedImport=null,guessScope='personal';
-function txPromise(t){return new Promise((res,rej)=>{t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('transaction aborted'))})}function req(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('events')){const es=d.createObjectStore('events',{keyPath:'eventId'});es.createIndex('commitSequence','commitSequence',{unique:true});es.createIndex('operationId','operationId',{unique:false});}else{const es=r.transaction.objectStore('events');if(!es.indexNames.contains('operationId'))es.createIndex('operationId','operationId',{unique:false})}if(!d.objectStoreNames.contains('metadata'))d.createObjectStore('metadata',{keyPath:'key'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}const getMeta=async key=>{const t=db.transaction('metadata','readonly');return(await req(t.objectStore('metadata').get(key)))?.value};async function putMeta(key,value){const t=db.transaction('metadata','readwrite');t.objectStore('metadata').put({key,value});await txPromise(t)}async function allEvents(){const t=db.transaction('events','readonly');const a=await req(t.objectStore('events').getAll());return a.sort((x,y)=>x.commitSequence-y.commitSequence)}
+(()=>{'use strict';const themeSaved=(()=>{try{return localStorage.getItem('juglog_stage23_isolated_20261202_theme')||'auto'}catch{return 'auto'}})();document.documentElement.dataset.theme=['auto','light','dark'].includes(themeSaved)?themeSaved:'auto';const $=id=>document.getElementById(id),UID=()=>crypto.randomUUID(), DB='juglog_stage23_isolated_20261202_db',clientId=UID();let leaseReason='入力権限を確認しています',leaseWaitSeconds=null;let db=null,active=(()=>{try{return localStorage.getItem('juglog_stage23_isolated_20261202_active_session')||null}catch{return null}})(),writer=false,epoch=null,leaseChecking=false,leaseTask=null,busy=false,pending=[],view=[],project=null,historyExpanded=false,currentTab='play',validatedImport=null,guessScope='personal';
+function txPromise(t){return new Promise((res,rej)=>{t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('transaction aborted'))})}function req(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,4);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('events')){const es=d.createObjectStore('events',{keyPath:'eventId'});es.createIndex('commitSequence','commitSequence',{unique:true});es.createIndex('operationId','operationId',{unique:false});}else{const es=r.transaction.objectStore('events');if(!es.indexNames.contains('operationId'))es.createIndex('operationId','operationId',{unique:false})}const indexedEvents=r.transaction.objectStore('events');if(!indexedEvents.indexNames.contains('sessionId'))indexedEvents.createIndex('sessionId','sessionId',{unique:false});if(!indexedEvents.indexNames.contains('sessionSequence'))indexedEvents.createIndex('sessionSequence',['sessionId','commitSequence'],{unique:true});if(!d.objectStoreNames.contains('metadata'))d.createObjectStore('metadata',{keyPath:'key'});for(const name of ['sessions','projections'])if(!d.objectStoreNames.contains(name))d.createObjectStore(name,{keyPath:'sessionId'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}const getMeta=async key=>{const t=db.transaction('metadata','readonly');return(await req(t.objectStore('metadata').get(key)))?.value};async function putMeta(key,value){const t=db.transaction('metadata','readwrite');t.objectStore('metadata').put({key,value});await txPromise(t)}async function allEvents(){const t=db.transaction('events','readonly');const a=await req(t.objectStore('events').getAll());return a.sort((x,y)=>x.commitSequence-y.commitSequence)}
 async function claim(force=false){const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),prev=(await req(s.get('lease')))?.value,now=Date.now(),alive=prev&&prev.expiresAt>now&&prev.ownerId!==clientId;if(alive&&!force){await txPromise(t);writer=false;epoch=null;leaseReason='別画面に入力権限があります';leaseWaitSeconds=Math.max(1,Math.ceil((prev.expiresAt-now)/1000));return false}if(alive&&force){t.abort();throw Error('別画面の入力権限が有効です')}epoch=prev?.ownerId===clientId?prev.epoch:(prev?.epoch||0)+1;s.put({key:'lease',value:{ownerId:clientId,epoch,expiresAt:now+12000,updatedAt:now}});await txPromise(t);writer=true;leaseReason='';leaseWaitSeconds=null;return true}
 async function heartbeat(){if(!db||!writer||document.hidden)return;try{const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),p=(await req(s.get('lease')))?.value,now=Date.now();if(!p||p.ownerId!==clientId||p.epoch!==epoch||p.expiresAt<=now){t.abort();writer=false;epoch=null;leaseReason=!p?'入力権限記録が見つかりません':p.ownerId!==clientId?'別画面に入力権限が移りました':p.epoch!==epoch?'入力権限の世代が変わりました':'入力権限の期限が切れました';leaseWaitSeconds=p?.expiresAt>now?Math.ceil((p.expiresAt-now)/1000):null;render();return}p.expiresAt=now+12000;p.updatedAt=now;s.put({key:'lease',value:p});await txPromise(t)}catch{writer=false;epoch=null;leaseReason='入力権限の更新に失敗しました。保存状態を確認してください';leaseWaitSeconds=null;render()}}
 async function ensureLease(){
@@ -1993,10 +1993,38 @@ function sameSavedOperation(existing,incoming){
  }
  return true;
 }
-async function append(items,operationId=UID(),prepared=null){if(!writer)throw Error('閲覧専用です。設定画面で入力権限を確認してください。');const all=prepared||items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let t;try{t=db.transaction(['metadata','events'],'readwrite');const m=t.objectStore('metadata'),store=t.objectStore('events');const lease=(await req(m.get('lease')))?.value;if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<Date.now())throw Error('入力権限が失効しました');const existing=await req(store.index('operationId').getAll(operationId));if(existing.length){if(!sameSavedOperation(existing,all))throw Error('保存済み操作IDとイベント内容が一致しません');await txPromise(t);return existing;}const last=(await req(m.get('sequence')))?.value||0;
+// Stage23: scoped replay is allowed only after a full-history dependency audit.
+const STAGE23_SCOPE_KEY='stage23_scope_audit_v1';
+function stage23ScopeCandidate(all,operationId){
+ if(all.length!==1)return false;
+ const e=all[0];
+ return typeof e.sessionId==='string'&&!!e.sessionId&&e.operationId===operationId&&
+  ['GRAPE_COUNTED','CHERRY_COUNTED','GAMES_RECORDED'].includes(e.type)&&
+  !Object.keys(e).some(k=>k.startsWith('stage19')||k.startsWith('stage14')&&k!=='stage14ExpectedCurrent')&&
+  (e.type!=='GAMES_RECORDED'||Number.isSafeInteger(e.delta)&&e.delta>0);
+}
+function stage23ScopeAudit(history){
+ const byId=new Map();
+ for(const e of history){
+  if(!e||typeof e.sessionId!=='string'||!e.sessionId||!e.eventId||byId.has(e.eventId))return false;
+  if(['EVENT_CANCELLED','EVENT_RESTORED'].includes(e.type)){
+   const target=byId.get(e.targetEventId);
+   if(!target||target.sessionId!==e.sessionId||['EVENT_CANCELLED','EVENT_RESTORED'].includes(target.type))return false;
+  }
+  byId.set(e.eventId,e);
+ }
+ return true;
+}
+async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOnly=false){if(!writer)throw Error('閲覧専用です。設定画面で入力権限を確認してください。');const all=prepared||items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let t;try{t=db.transaction(['metadata','events','sessions','projections'],'readwrite');const m=t.objectStore('metadata'),store=t.objectStore('events');const lease=(await req(m.get('lease')))?.value;if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<Date.now())throw Error('入力権限が失効しました');const existing=await req(store.index('operationId').getAll(operationId));if(existing.length){if(!sameSavedOperation(existing,all))throw Error('保存済み操作IDとイベント内容が一致しません');await txPromise(t);return existing;}if(verifyOnly)throw Error('保存済み操作が見つかりません。再送しません');const last=(await req(m.get('sequence')))?.value||0;
  // P15: all committed events and dependency states are read in this same readwrite transaction.
  // The existing lease and operation-id checks above stay authoritative.
- const committed=(await req(store.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
+ if(!Number.isSafeInteger(last)||last<0||!Number.isSafeInteger(last+all.length))throw Error('保存連番が不正です');
+ const audit=(await req(m.get(STAGE23_SCOPE_KEY)))?.value;
+ const tail=last?await req(store.index('commitSequence').get(last)):null;
+ if(last&&!tail)throw Error('末尾イベントを照合できません');
+ if(!stage23AnchorMatches(anchor,operationId,all,last,tail?.eventId||''))throw Error('受付時の保存位置または内容が一致しません。再登録せず確認してください。');
+ const scoped=stage23ScopeCandidate(all,operationId)&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
+ const committed=(await req(scoped?store.index('sessionId').getAll(all[0].sessionId):store.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
  // Replay persisted state only once for all safety validators.
  const persistedSessions=replay(committed);
  validateCorrectionDependencies(committed,all,persistedSessions);
@@ -2005,14 +2033,76 @@ async function append(items,operationId=UID(),prepared=null){if(!writer)throw Er
  validateStage14Writes(committed,all,persistedSessions);
  validateStage19Award(committed,all,persistedSessions);
  validateStage19BonusAction(committed,all,persistedSessions);
- all.forEach((e,i)=>store.add({...e,commitSequence:last+i+1}));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t&&t.readyState==='active')t.abort();throw e}}
+ const additions=all.map((e,i)=>({...e,commitSequence:last+i+1}));
+ const scopeSafe=scoped||stage23ScopeAudit(committed.concat(additions));
+ if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
+ else m.delete(STAGE23_SCOPE_KEY);
+ const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
+ stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates);
+ additions.forEach(e=>store.add(e));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}throw e}}
+function stage23SessionRows(sessionId){
+ // Keep at most one derived session array. The authoritative full view remains
+ // available for global safety, corrections, finance, audit and backup.
+ if(stage23SessionRows.source!==view){
+  stage23SessionRows.index=new Map();stage23SessionRows.source=view;
+ }
+ if(!stage23SessionRows.index.has(sessionId)){
+  stage23SessionRows.index.clear();
+  stage23SessionRows.index.set(sessionId,view.filter(e=>e.sessionId===sessionId));
+ }
+ return stage23SessionRows.index.get(sessionId).slice();
+}
+function stage23AdvanceSessionRows(previous,next,e){
+ // Called only after the indexed readback, prefix and replay checks succeed.
+ if(stage23SessionRows.source!==previous){stage23SessionRows.index=new Map();}
+ else if(stage23SessionRows.index.has(e.sessionId)){
+  stage23SessionRows.index.set(e.sessionId,stage23SessionRows.index.get(e.sessionId).concat(e));
+ }
+ stage23SessionRows.source=next;
+}
+function stage23ResetSessionRows(){
+ stage23SessionRows.index=new Map();stage23SessionRows.source=view;
+}
+// Stage23: on-demand detail reader. Read-only, no mutation of the authoritative view.
+// Until all global consumers are separated, compare against the complete snapshot.
+async function stage23ReadSessionDetail(sessionId){
+ if(typeof sessionId!=='string'||!sessionId||!project?.has(sessionId))throw Error('実戦を確認できません');
+ const snapshot=view, expected=stage23SessionRows(sessionId), tail=snapshot.at(-1), sequence=tail?.commitSequence||0;
+ const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);done.catch(()=>{});
+ const m=t.objectStore('metadata'),store=t.objectStore('events');
+ try{
+  const [seq,count,last,rows]=await Promise.all([req(m.get('sequence')),req(store.count()),sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),req(store.index('sessionId').getAll(sessionId))]);
+  await done;
+  rows.sort((a,b)=>a.commitSequence-b.commitSequence);
+  if(view!==snapshot||(seq?.value||0)!==sequence||count!==snapshot.length||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>JSON.stringify(e)!==JSON.stringify(expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
+  return rows;
+ }catch(e){try{t.abort()}catch(_){}throw e;}
+}
+// Stage23 selection is read-only; hold the same busy lock as event writes.
+async function stage23SelectSession(id){
+ const rejected=()=>Object.freeze({status:'rejected'});
+ if(typeof id!=='string'||!project?.has(id)||busy||pending.length||document.hidden||p8JournalRead())return rejected();
+ const before=active,snapshot=view,projectBefore=project;
+ busy=true;
+ try{
+  render();
+  await stage23ReadSessionDetail(id);
+  if(active!==before||view!==snapshot||project!==projectBefore||!project.has(id)||pending.length||document.hidden||p8JournalRead())return rejected();
+  active=id;
+  try{restoreV45Ui();render();}catch(e){active=before;try{restoreV45Ui();render()}catch(_){}return rejected();}
+  return Object.freeze({status:'selected'});
+ }catch(e){return rejected();}
+ finally{busy=false;try{render()}catch(_){} }
+}
 function correctedEvents(ev){let cancelled=new Set();for(const e of ev){if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId)}return ev.filter(e=>!cancelled.has(e.eventId)&&!['EVENT_CANCELLED','EVENT_RESTORED'].includes(e.type))}
 function replay(ev){const all=correctedEvents(ev);let sessions=new Map();const bonusIndexes=new Map();for(const e of all){let s=sessions.get(e.sessionId);if(e.type==='SESSION_CREATED'){s={id:e.sessionId,store:e.store,machine:e.machine,number:e.number,date:e.date,measuredG:0,hasUnmeasuredG:false,status:'ACTIVE',segment:e.segmentId,segments:1,g:0,current:null,hallTotalLive:null,grape:0,cherry:0,bonuses:[],snapshots:[],nonOverlapCherry:undefined,nonOverlapCherryVerified:false};sessions.set(e.sessionId,s);bonusIndexes.set(e.sessionId,new Map());continue}if(!s)continue;switch(e.type){case 'SEGMENT_STARTED':s.segment=e.segmentId;s.segments++;break;case 'CURRENT_G_BASELINE':s.current=e.currentG;break;case 'GAMES_RECORDED':s.g+=e.delta;if(s.hallTotalLive!==null)s.hallTotalLive+=e.delta;if(e.measuredBoth===true)s.measuredG+=e.delta;else s.hasUnmeasuredG=true;if(s.current!==null)s.current+=e.delta;break;case 'GRAPE_COUNTED':s.grape++;break;case 'CHERRY_COUNTED':s.cherry++;break;case 'NON_OVERLAP_CHERRY_VERIFIED':break;case 'HALL_SNAPSHOT_RECORDED':s.snapshots.push(e);if(Number.isSafeInteger(e.totalG)&&e.totalG>=0){const zeroStart=e.totalG===0&&e.currentG===0&&e.bb===0&&e.rb===0;s.hallTotalLive=zeroStart?s.g:e.totalG;}if(e.currentG!==null)s.current=e.currentG;break;case 'BONUS_AWARDED':{const b={...e,completed:false};s.bonuses.push(b);const idx=bonusIndexes.get(e.sessionId);if(!idx.has(e.bonusId))idx.set(e.bonusId,b);break}case 'BONUS_REVIEW_CONFIRMED':{const b=bonusIndexes.get(e.sessionId)?.get(e.bonusId);if(b&&b.pendingReview)b.pendingReview=false;break}case 'BONUS_COMPLETED':{let b=bonusIndexes.get(e.sessionId)?.get(e.bonusId);if(b)b.completed=true;s.current=0;break}case 'SESSION_PAUSED':s.status='PAUSED';break;case 'SESSION_RESUMED':s.status='ACTIVE';break;case 'SESSION_CLOSED_PENDING':s.status='CLOSED_PENDING';break;case 'SESSION_CLOSED_CONFIRMED':s.status='CLOSED_CONFIRMED';break;}}
  // Verification is valid only for the exact set of effective source events.
  // A correction or a new count/bonus event invalidates it even when totals coincide.
  const relevantTypes=new Set(['GAMES_RECORDED','GRAPE_COUNTED','CHERRY_COUNTED','BONUS_AWARDED','BONUS_REVIEW_CONFIRMED','BONUS_COMPLETED']);
+ const effectiveBySession=new Map();
+ for(const e of all){if(!effectiveBySession.has(e.sessionId))effectiveBySession.set(e.sessionId,[]);effectiveBySession.get(e.sessionId).push(e)}
  for(const [id,s] of sessions){
-  const rows=all.filter(e=>e.sessionId===id);
+  const rows=effectiveBySession.get(id)||[];
   const att=rows.filter(e=>e.type==='NON_OVERLAP_CHERRY_VERIFIED').at(-1);
   if(!att||!Array.isArray(att.sourceEventIds))continue;
   const sourceIds=rows.filter(e=>relevantTypes.has(e.type)&&e.commitSequence<att.commitSequence).map(e=>e.eventId);
@@ -2027,6 +2117,61 @@ function replay(ev){const all=correctedEvents(ev);let sessions=new Map();const b
   if(valid){s.nonOverlapCherry=att.nonOverlapCherries;s.nonOverlapCherryVerified=true;}
  }
  return sessions}
+// Stage23 derived records are disposable; replay remains authoritative.
+function stage23DerivedRecords(rows,onlyId=null,verifiedStates=null){
+ const states=verifiedStates||replay(rows),lastBySession=new Map();
+ for(const e of rows)lastBySession.set(e.sessionId,e);
+ const result=[];
+ for(const [sessionId,state] of states){
+  if(onlyId!==null&&sessionId!==onlyId)continue;
+  const tail=lastBySession.get(sessionId);
+  const revision={version:1,sequence:tail.commitSequence,eventId:tail.eventId};
+  const summary={sessionId,revision,store:state.store,machine:state.machine,number:state.number,date:state.date,status:state.status,g:state.g,current:state.current,grape:state.grape,cherry:state.cherry,bb:state.bonuses.filter(b=>b.bonusType==='BB').length,rb:state.bonuses.filter(b=>b.bonusType==='RB').length};
+  result.push({summary,projection:{sessionId,revision,state}});
+ }
+ return result;
+}
+// Only reuse the state replayed from the original rows in the same write transaction.
+// No persistent cache is used as authorization. Unsupported inputs fall back to replay.
+function stage23NormalDerivedStates(persistedSessions,committed,additions){
+ if(additions.length!==1||persistedSessions.size!==1)return null;
+ const e=additions[0];
+ if(committed.some(x=>x.sessionId!==e.sessionId))return null;
+ const state=persistedSessions.get(e.sessionId);
+ if(!state||state.status!=='ACTIVE')return null;
+ const next=stage23ApplyNormalDelta(state,e,committed);
+ return next?new Map([[e.sessionId,next]]):null;
+}
+function stage23WriteDerived(t,rows,onlyId,verifiedStates=null){
+ const summaries=t.objectStore('sessions'),projections=t.objectStore('projections');
+ const records=stage23DerivedRecords(rows,onlyId,verifiedStates);
+ if(onlyId===null){summaries.clear();projections.clear();}
+ else if(!records.length){summaries.delete(onlyId);projections.delete(onlyId);}
+ for(const {summary,projection} of records){summaries.put(summary);projections.put(projection);}
+}
+// Stage23 verified read model. Never authorize writes from derived records.
+let stage23ListSource=null,stage23ListRows=[];
+function stage23ListRow(state){return {id:state.id,store:state.store,machine:state.machine,number:state.number,date:state.date,status:state.status,personalG:state.g,bb:state.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length,rb:state.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length};}
+function stage23VerifiedList(rows,states,summaries,projections){
+ const expected=stage23DerivedRecords(rows,null,states),sm=new Map(summaries.map(x=>[x.sessionId,x])),pm=new Map(projections.map(x=>[x.sessionId,x]));
+ const valid=sm.size===expected.length&&pm.size===expected.length&&summaries.length===expected.length&&projections.length===expected.length&&expected.every(({summary,projection})=>JSON.stringify(sm.get(summary.sessionId))===JSON.stringify(summary)&&JSON.stringify(pm.get(projection.sessionId))===JSON.stringify(projection));
+ // A corrupt or missing cache is rebuilt from the already replayed originals in memory.
+ // Persistent derived records are replaced by the next authoritative full write.
+ return {valid,items:Array.from(states.values(),s=>stage23ListRow(valid?pm.get(s.id).state:s))};
+}
+async function stage23LoadVerifiedList(){
+ const source=project,rows=view;
+ try{
+  const t=db.transaction(['sessions','projections'],'readonly'),done=txPromise(t);done.catch(()=>{});
+  const [summaries,projections]=await Promise.all([req(t.objectStore('sessions').getAll()),req(t.objectStore('projections').getAll())]);await done;
+  const result=stage23VerifiedList(rows,source,summaries,projections);
+  if(project===source&&view===rows){stage23ListSource=source;stage23ListRows=result.items;}
+ }catch(_e){if(project===source&&view===rows){stage23ListSource=source;stage23ListRows=Array.from(source.values(),stage23ListRow);}}
+}
+function stage23ListForDisplay(){
+ if(stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
+ return stage23ListRows.map(s=>({...s,isActive:s.id===active}));
+}
 const notificationHistory=[];const NOTIFICATION_LIMIT=30;
 function renderNotificationHistory(){
  const log=$('notificationLog');const limit=$('notificationDensity').value==='30'?30:10;
@@ -2045,10 +2190,16 @@ $('notificationClear').onclick=()=>{notificationHistory.length=0;renderNotificat
 function showAlert(msg,kind='warning'){const e=document.createElement('div');e.className=kind;e.textContent=msg;$('alerts').replaceChildren(e)}function clearAlert(){$('alerts').replaceChildren()}// Stage17 Candidate3: do not flash the emergency-export panel during ordinary fast writes.
 // The pending queue and safety gates are unchanged; a sustained pending operation still exposes export.
 let stage17EmergencyDisplayTimer=null;
+function stage23EmergencyQueue(){
+ const j=p8JournalRead();
+ if(!p8ValidRecoveryPayload(j))return [];
+ if(pending.some(q=>q.operationId!==j.operationId||JSON.stringify(q.prepared)!==JSON.stringify(j.prepared)))return [];
+ return [{operationId:j.operationId,prepared:j.prepared,acceptanceAnchor:j.anchor??null}];
+}
 function syncEmergencyExport(){
  const panel=$('emergencyExportPanel'),button=$('emergencyExportBtn');
  if(!panel||!button)return;
- const hasPending=pending.length>0;
+ const hasPending=stage23EmergencyQueue().length>0;
  button.disabled=!hasPending;
  if(!hasPending){
   if(stage17EmergencyDisplayTimer!==null){clearTimeout(stage17EmergencyDisplayTimer);stage17EmergencyDisplayTimer=null;}
@@ -2058,9 +2209,12 @@ function syncEmergencyExport(){
  if(!panel.hidden||stage17EmergencyDisplayTimer!==null)return;
  stage17EmergencyDisplayTimer=setTimeout(()=>{
   stage17EmergencyDisplayTimer=null;
-  if(pending.length>0){panel.hidden=false;button.disabled=false;}
+  if(stage23EmergencyQueue().length>0){panel.hidden=false;button.disabled=false;}
  },750);
 }function updateQueue(){syncEmergencyExport();if(pending.length){showAlert(`未保存 ${pending.length}件：画面終了で失われる可能性があります。`,'danger')}else clearAlert()}// P4: advisory acceptance-time anchor. Read-only snapshot; never authorizes recovery.
+function stage23AnchorMatches(anchor,operationId,prepared,sequence,tailId){
+ return !!anchor&&anchor.version===2&&anchor.kind==='ACCEPTANCE_SNAPSHOT_BOUND'&&anchor.operationId===operationId&&Number.isSafeInteger(sequence)&&sequence>=0&&anchor.sequence===sequence&&anchor.lastEventId===tailId&&Array.isArray(prepared)&&prepared.length>0&&anchor.preparedJSON===JSON.stringify(prepared);
+}
 async function captureAcceptanceAnchor(operationId,prepared){
  if(!db||!writer||document.hidden||!epoch)throw Error('入力受付時点の保存状態を確認できません');
  const t=db.transaction(['metadata','events'],'readonly');
@@ -2076,18 +2230,47 @@ async function captureAcceptanceAnchor(operationId,prepared){
  if(sequence>0&&(!lastEvent||lastEvent.commitSequence!==sequence||!lastEvent.eventId))throw Error('末尾イベントを照合できません');
  const sessionIds=[...new Set(prepared.map(e=>e.sessionId))];
  // Session state and segment are deliberately not inferred from a potentially stale view.
- return Object.freeze({version:1,kind:'ACCEPTANCE_SNAPSHOT_ADVISORY',operationId,
+ return Object.freeze({version:2,kind:'ACCEPTANCE_SNAPSHOT_BOUND',operationId,preparedJSON:JSON.stringify(prepared),
    sessionId:sessionIds.length===1?sessionIds[0]:null,sequence,
    lastEventId:lastEvent?.eventId||'',leaseEpoch:epoch,
    capturedAt:new Date().toISOString(),verifiedForAutomaticRecovery:false});
 }
+// Receipt inspection needs effective membership only for the accepted operation
+// and its correction targets, not an array of every effective event.
+function stage23ReceiptProjection(all,prepared){
+ const expectedIds=new Set(prepared.map(e=>e.eventId)),wanted=new Set(expectedIds);
+ for(const e of prepared)if(e.type==='EVENT_CANCELLED'||e.type==='EVENT_RESTORED')wanted.add(e.targetEventId);
+ const displayed=[],found=new Map(),cancelled=new Set();
+ for(const e of all){
+  if(expectedIds.has(e.eventId))displayed.push(e);
+  if(wanted.has(e.eventId)&&e.type!=='EVENT_CANCELLED'&&e.type!=='EVENT_RESTORED')found.set(e.eventId,e);
+  if(wanted.has(e.targetEventId)){
+   if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);
+   if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId);
+  }
+ }
+ const effectiveIds=new Set([...found.keys()].filter(id=>!cancelled.has(id)));
+ return {expectedIds,displayed,effectiveIds};
+}
+function stage23EffectiveMatch(displayed,prepared,all,effectiveIds){
+ if(!sameSavedOperation(displayed,prepared))return false;
+ return displayed.every(e=>{
+  if(e.type!=='EVENT_CANCELLED'&&e.type!=='EVENT_RESTORED')return effectiveIds.has(e.eventId);
+  const target=all.find(x=>x.eventId===e.targetEventId);
+  const latest=all.filter(x=>x.targetEventId===e.targetEventId&&(x.type==='EVENT_CANCELLED'||x.type==='EVENT_RESTORED')).at(-1);
+  return !!target&&latest?.eventId===e.eventId&&effectiveIds.has(target.eventId)===(e.type==='EVENT_RESTORED');
+ });
+}
+function stage23SavedViewMatches(result,operationId,prepared){return !!result&&result.state==='保存済み'&&result.operationId===operationId&&result.projection==='effective-in-memory-view'&&result.expectedCount===prepared.length&&result.viewCount===prepared.length;}
 function publishOperationResult(status, operationId=null){window.dispatchEvent(new CustomEvent('juglog:p31:operation-result-v1',{detail:Object.freeze({status,operationId,pending:pending.length})}));}
-async function run(items, resultObserver=null){const report=(status,operationId=null)=>{if(typeof resultObserver==='function')resultObserver(status,operationId);publishOperationResult(status,operationId);};if(busy){report('rejected');return false;}busy=true;let ready=false;try{ready=await prepareLeaseForWrite()}catch(e){leaseReason='入力権限の再確認に失敗しました';writer=false;epoch=null;}if(!ready||!writer||document.hidden){busy=false;showAlert('入力権限を安全に再取得できませんでした。操作は保存していません。画面を再確認してください。','danger');render();report('rejected');return false}if(pending.length){busy=false;showAlert('未保存の操作があります。保存完了まで新規操作を停止しています。','danger');render();report('rejected');return false}if(p8JournalRead()) {showAlert('未照合の操作記録があります。照合が完了するまで新規操作を停止します。','danger');busy=false;render();report('rejected');return false;}busy=true;const operationId=UID();const prepared=items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let anchor;try{anchor=await captureAcceptanceAnchor(operationId,prepared)}catch(err){busy=false;showAlert('入力受付前の保存位置確認に失敗したため、この操作は受け付けませんでした：'+(err?.message||String(err)),'danger');render();report('rejected',operationId);return false}try{p8JournalWrite(operationId,prepared,'accepted-before-append')}catch(e){busy=false;showAlert('操作IDの安全な保存に失敗しました。操作は受け付けません。','danger');render();report('rejected',operationId);return false;}window.__p8LastAcceptedAttempt=Object.freeze({operationId,prepared:prepared.map(e=>Object.freeze({...e}))});const q={items,prepared,operationId,since:Date.now(),anchor};pending.push(q);render();try{await append(items,q.operationId,q.prepared);pending=pending.filter(x=>x!==q);if(!p8JournalMark(operationId,'committed-awaiting-reconciliation')){updateQueue();notifyInApp('DB保存後の受付記録更新に失敗しました。再登録せず保存記録を照合してください。','danger');report('saved-journal-stage-failed',operationId);return false;}updateQueue();notifyInApp('操作を保存しました','success');try{await refresh()}catch(e){writer=false;epoch=null;leaseReason='保存後の記録再読込に失敗しました。再確認まで入力できません';notifyInApp('DB保存済みですが画面更新に失敗しました。再登録せず画面を再読込してください。','danger');showAlert('保存完了後、画面の再読込に失敗しました。記録の再追加はせず、再読み込みして保存内容を確認してください。'+e.message,'danger');report('saved-refresh-failed',operationId);return false}if(!p8JournalFinishSuccess(operationId)){
+async function run(items, resultObserver=null){const report=(status,operationId=null)=>{if(typeof resultObserver==='function')resultObserver(status,operationId);publishOperationResult(status,operationId);};if(busy){report('rejected');return false;}busy=true;let ready=false;try{ready=await prepareLeaseForWrite()}catch(e){leaseReason='入力権限の再確認に失敗しました';writer=false;epoch=null;}if(!ready||!writer||document.hidden){busy=false;showAlert('入力権限を安全に再取得できませんでした。操作は保存していません。画面を再確認してください。','danger');render();report('rejected');return false}if(pending.length){busy=false;showAlert('未保存の操作があります。保存完了まで新規操作を停止しています。','danger');render();report('rejected');return false}if(p8JournalRead()) {showAlert('未照合の操作記録があります。照合が完了するまで新規操作を停止します。','danger');busy=false;render();report('rejected');return false;}busy=true;const operationId=UID();const prepared=items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let anchor;try{anchor=await captureAcceptanceAnchor(operationId,prepared)}catch(err){busy=false;showAlert('入力受付前の保存位置確認に失敗したため、この操作は受け付けませんでした：'+(err?.message||String(err)),'danger');render();report('rejected',operationId);return false}try{p8JournalWrite(operationId,prepared,'accepted-before-append',anchor)}catch(e){busy=false;showAlert('操作IDの安全な保存に失敗しました。操作は受け付けません。','danger');render();report('rejected',operationId);return false;}window.__p8LastAcceptedAttempt=Object.freeze({operationId,prepared:prepared.map(e=>Object.freeze({...e}))});const q={items,prepared,operationId,since:Date.now(),anchor};pending.push(q);render();try{await append(items,q.operationId,q.prepared,q.anchor);if(!p8JournalMark(operationId,'committed-awaiting-reconciliation')){updateQueue();notifyInApp('DB保存後の受付記録更新に失敗しました。再登録せず保存記録を照合してください。','danger');report('saved-journal-stage-failed',operationId);return false;}updateQueue();try{await refresh(q.prepared,q.operationId)}catch(e){writer=false;epoch=null;leaseReason='保存後の記録再読込に失敗しました。再確認まで入力できません';notifyInApp('DB保存済みですが画面更新に失敗しました。再登録せず画面を再読込してください。','danger');showAlert('保存完了後、画面の再読込に失敗しました。記録の再追加はせず、再読み込みして保存内容を確認してください。'+e.message,'danger');report('saved-refresh-failed',operationId);return false}const check=await window.__p8ReconcileApi.inspectLast();
+ if(!stage23SavedViewMatches(check,operationId,prepared)||!writer||document.hidden||JSON.stringify(p8JournalRead()?.anchor)!==JSON.stringify(anchor)||JSON.stringify(p8JournalRead()?.prepared)!==JSON.stringify(prepared))throw Error('保存後の有効履歴を照合できません');
+ if(!p8JournalFinishSuccess(operationId)){
  notifyInApp('DB保存後の照合記録を整理できません。重複入力せず照合してください。','danger');
  report('unknown',operationId);
  return false;
  }
- report('saved-and-refreshed',operationId);return true}catch(err){notifyInApp('保存失敗：未保存操作を保持しています。再試行または緊急退避を確認してください。','danger');showAlert('保存できませんでした：'+err.message+'。再試行してください。','danger');report('unknown',operationId);return false}finally{busy=false;render()}}
+ pending=pending.filter(x=>x!==q);updateQueue();notifyInApp('操作を保存しました','success');report('saved-and-refreshed',operationId);return true}catch(err){notifyInApp('保存失敗：未保存操作を保持しています。再試行または緊急退避を確認してください。','danger');showAlert('保存できませんでした：'+err.message+'。再試行してください。','danger');report('unknown',operationId);return false}finally{busy=false;render()}}
 async function retryQueue(){
  if(!writer||busy)return false;
  if(!pending.length)return true;
@@ -2103,7 +2286,8 @@ async function retryQueue(){
     return false;
    }
    try{
-    await append(q.items,q.operationId,q.prepared); // Same operationId; duplicate-safe in IndexedDB.
+    if(journal.stage!=='accepted-before-append'){const check=await window.__p8ReconcileApi.inspectLast();if(check.state!=='保存済み'||check.operationId!==q.operationId)throw Error('確定記録とDBが一致しません');}
+    await append(q.items,q.operationId,q.prepared,journal.anchor,journal.stage!=='accepted-before-append'); // Same operationId; duplicate-safe in IndexedDB.
     await refresh();
     const result=await window.__p8ReconcileApi.inspectLast();
     if(result.state!=='保存済み'||result.operationId!==q.operationId||
@@ -2127,8 +2311,8 @@ async function retryQueue(){
  }finally{busy=false;render()}
 }
 // P5 experimental checkpoints: independent metadata entries, never appended to events.
-const checkpointKey='juglog_stage19_test_20261126_checkpoint_preview';
-const checkpointPendingKey='juglog_stage19_test_20261126_checkpoint_pending';
+const checkpointKey='juglog_stage23_isolated_20261202_checkpoint_preview';
+const checkpointPendingKey='juglog_stage23_isolated_20261202_checkpoint_pending';
 // Fail closed if storage is unavailable: do not create an untraceable checkpoint.
 function readCheckpointPending(){
  try{const raw=localStorage.getItem(checkpointPendingKey);if(!raw)return null;const p=JSON.parse(raw);if(!p||p.version!==1||!p.snapshot||typeof p.snapshot.id!=='string'||!p.snapshot.id)throw Error('invalid');return p}
@@ -2231,9 +2415,65 @@ async function saveCheckpoint(){
  }finally{busy=false;render()}
 }
 $('checkpointAddBtn').onclick=saveCheckpoint;
-async function refresh(){view=await allEvents();project=replay(view);if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()}
+// Stage23: retain the complete in-memory history for existing consumers; only read
+// the committed operation and its session after an eligible append. Full refresh
+// remains authoritative for startup, recovery, corrections and unexpected changes.
+// Stage23-E: pure post-commit projection update; never used as write authority.
+function stage23ApplyNormalDelta(state,e,oldRows){
+ if(!state||state.id!==e.sessionId||!stage23ScopeCandidate([e],e.operationId)||
+    oldRows.some(x=>x.eventId===e.eventId||x.targetEventId===e.eventId))return null;
+ const next={...state};
+ switch(e.type){
+ case 'GRAPE_COUNTED':next.grape++;break;
+ case 'CHERRY_COUNTED':next.cherry++;break;
+ case 'GAMES_RECORDED':
+  next.g+=e.delta;
+  if(next.hallTotalLive!==null)next.hallTotalLive+=e.delta;
+  if(e.measuredBoth===true)next.measuredG+=e.delta;else next.hasUnmeasuredG=true;
+  if(next.current!==null)next.current+=e.delta;
+  break;
+ default:return null;
+ }
+ // Any newly effective count invalidates the exact-source attestation.
+ next.nonOverlapCherry=undefined;next.nonOverlapCherryVerified=false;
+ return next;
+}
+async function stage23RefreshAfterAppend(prepared,operationId){
+ if(!project||!stage23ScopeCandidate(prepared,operationId))return false;
+ const previous=view.at(-1),sequence=previous?.commitSequence||0;
+ if(sequence!==view.length)return false;
+ const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
+ // Observe transaction failures even if an individual request rejects first.
+ done.catch(()=>{});
+ const m=t.objectStore('metadata'),store=t.objectStore('events');
+ const [seq,audit,count,base,saved]=await Promise.all([
+  req(m.get('sequence')),req(m.get(STAGE23_SCOPE_KEY)),req(store.count()),
+  sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),
+  req(store.index('operationId').getAll(operationId))]);
+ const expected=sequence+1,e=saved[0];
+ if(saved.length!==1||!sameSavedOperation(saved,prepared)){
+  await done;throw Error('保存済み操作の内容照合に失敗しました');
+ }
+ const a=audit?.value;
+ if(seq?.value!==expected||count!==expected||e.commitSequence!==expected||
+    (sequence&&base?.eventId!==previous.eventId)||a?.version!==1||a.sequence!==expected||a.tailId!==e.eventId){await done;return false;}
+ const rows=(await req(store.index('sessionId').getAll(e.sessionId))).sort((x,y)=>x.commitSequence-y.commitSequence);
+ await done;
+ const oldRows=stage23SessionRows(e.sessionId);
+ if(rows.length!==oldRows.length+1||rows.at(-1)?.eventId!==e.eventId||
+    oldRows.some((x,i)=>JSON.stringify(x)!==JSON.stringify(rows[i])))return false;
+ const next=stage23ApplyNormalDelta(project.get(e.sessionId),e,oldRows)??replay(rows).get(e.sessionId);
+ if(!next||!project.has(e.sessionId))return false;
+ // Replace references (history cache invalidation depends on view identity).
+ const nextView=view.concat(e);stage23AdvanceSessionRows(view,nextView,e);view=nextView;project=new Map(project);project.set(e.sessionId,next);
+ return true;
+}
+async function refresh(prepared=null,operationId=null){
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){view=await allEvents();stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
+ if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
+}
 /* v45 UI-only preferences. Never write preference changes into IndexedDB event records. */
-const v45UiKey='juglog_stage19_test_20261126_ui_preferences';
+const v45UiKey='juglog_stage23_isolated_20261202_ui_preferences';
 let v45Ui={};try{const saved=JSON.parse(localStorage.getItem(v45UiKey)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))v45Ui=saved}catch{}
 function storeV45Ui(){try{localStorage.setItem(v45UiKey,JSON.stringify(v45Ui))}catch{/* UI preferences are noncritical */}}
 function selectUiValue(id,value,choices,fallback){$(id).value=choices.includes(value)?value:fallback}
@@ -2249,8 +2489,8 @@ function recordV45Inference(){
  v45Ui.sessions[active]={scope:$('guessScope').value,mode:$('guessMode').value};storeV45Ui();
 }
 selectUiValue('graphMode',v45Ui.graphMode,['cumulative','timeline'],'cumulative');
-function restoreNativeMeasured(){try{$('measuredBoth').checked=!!active&&localStorage.getItem('juglog_stage19_test_20261126_measure_session_v1:'+active)==='true'}catch{$('measuredBoth').checked=false;}}
-$('measuredBoth').addEventListener('change',()=>{if(active)try{localStorage.setItem('juglog_stage19_test_20261126_measure_session_v1:'+active,String($('measuredBoth').checked))}catch{}});
+function restoreNativeMeasured(){try{$('measuredBoth').checked=!!active&&localStorage.getItem('juglog_stage23_isolated_20261202_measure_session_v1:'+active)==='true'}catch{$('measuredBoth').checked=false;}}
+$('measuredBoth').addEventListener('change',()=>{if(active)try{localStorage.setItem('juglog_stage23_isolated_20261202_measure_session_v1:'+active,String($('measuredBoth').checked))}catch{}});
 
 function nice(e){let p={SESSION_CREATED:`新規実戦 ${e.number?e.number+'番台':'台番号未登録'}`,SEGMENT_STARTED:'遊技区間開始',CURRENT_G_BASELINE:`現在G初期値 ${e.currentG}`,GAMES_RECORDED:`本人G +${e.delta}${e.measuredBoth?'（小役実測）':''}`,GRAPE_COUNTED:'ぶどう +1',CHERRY_COUNTED:'チェリー +1',NON_OVERLAP_CHERRY_VERIFIED:'非重複チェリー確定回数の登録',HALL_SNAPSHOT_RECORDED:'ホール観測値を記録',BONUS_AWARDED:`${e.bonusType}当選（${e.trigger}）${e.pendingReview?'・保留':''}`,BONUS_REVIEW_CONFIRMED:'保留ボーナスの確認確定',BONUS_COMPLETED:'ボーナス消化完了',SESSION_PAUSED:'実戦中断',SESSION_RESUMED:'実戦再開',SESSION_CLOSED_PENDING:'未確定付き終了',SESSION_CLOSED_CONFIRMED:'実戦終了確定',EVENT_CANCELLED:'操作の取消',EVENT_RESTORED:'取消の復元',CASH_INVESTED:'現金投資',CASH_RECOVERED:'現金回収',MEDALS_INSERTED:'投入枚数（記録分）',MEDALS_PAID_OUT:'獲得枚数（記録分）',MEDALS_BALANCE_OBSERVED:'持ちメダル実測',NET_MEDALS_OBSERVED:'差枚実測',CARD_DEPOSIT:'貯メダル入庫',CARD_WITHDRAWAL:'貯メダル引出',CARD_BALANCE_OBSERVED:'貯メダル残高実測',PRESEAT_GRAPH_OBSERVED:'着席前グラフ・ぶどう参考逆算の入力条件'};return p[e.type]||e.type}
 function renderGuess(s){
@@ -2517,7 +2757,7 @@ function renderSessionHistory(){
   const title=document.createElement('strong');title.textContent=s.date+'｜'+s.store+'｜'+s.number+'番台（'+s.machine+'）';
   const stats=document.createElement('span');stats.className='detail';stats.textContent='本人'+s.games.toLocaleString()+'G ／ BB '+s.bb+' ／ RB '+s.rb+' ／ 現金収支（記録分） '+(s.cashNet>0?'+':'')+s.cashNet.toLocaleString()+'円';
   const card=document.createElement('span');card.className='detail';card.textContent='カード入庫 '+s.cardDeposits.toLocaleString()+'枚 ／ 引出 '+s.cardWithdrawals.toLocaleString()+'枚（現金収支には含めません）';
-  const btn=document.createElement('button');btn.textContent='この実戦を開く';btn.onclick=()=>{active=s.sessionId;restoreV45Ui();switchTab('play');render()};
+  const btn=document.createElement('button');btn.textContent='この実戦を開く';btn.onclick=async()=>{const result=await stage23SelectSession(s.sessionId);if(result.status==='selected')switchTab('play');else showAlert('実戦を切り替えられません。保存状態を確認してください。','danger')};
   wrap.append(title,stats,card,btn);rows.append(wrap)
  }
 }
@@ -2555,7 +2795,7 @@ function renderPreseatHistory(){
  if(!entries.length){el.textContent='この実戦に保存された着席前の入力条件はありません。';return}
  const last=entries.at(-1),line=document.createElement('div');line.textContent='保存済み '+new Date(last.recordedAt).toLocaleString('ja-JP')+'｜'+(last.source==='hall'?'現地':'サイト')+'｜'+last.games+'G BB'+last.bb+' RB'+last.rb+' 差枚'+last.net+'枚（±'+last.margin+'枚）';el.append(line);
 }
-function renderInterval(){const out=$('intervalResult');if(!out)return;try{if(!active){out.textContent='実戦を選択してください。';return}const seq=view.filter(e=>e.sessionId===active).map(e=>e.commitSequence).filter(Number.isSafeInteger);if(!seq.length){out.textContent='保存イベントがありません。';return}const a=$('intervalStart'),b=$('intervalEnd');if(!a.value)a.value=String(Math.min(...seq));if(!b.value)b.value=String(Math.max(...seq));const r=JuglogInterval.analyze(view,active,Number(a.value),Number(b.value));const rate=n=>n===null?'—':'1/'+n.toFixed(2);out.textContent=`対象イベント ${r.events}件｜本人G ${r.games}G｜BB ${r.bb}（${rate(r.bbRate)}）｜RB ${r.rb}（${rate(r.rbRate)}）｜合算 ${rate(r.bonusRate)}｜ぶどう ${r.grape}（${rate(r.grapeRate)}）｜チェリー ${r.cherry}（${rate(r.cherryRate)}）${r.measuredComplete?'':'｜小役確率は全G実測でないため表示しません'}${r.invalidG?'｜不正なG数イベントを検出':''}`;}catch(e){out.textContent='集計できません：'+e.message}}
+function renderInterval(){const out=$('intervalResult');if(!out)return;try{if(!active){out.textContent='実戦を選択してください。';return}const seq=stage23SessionRows(active).map(e=>e.commitSequence).filter(Number.isSafeInteger);if(!seq.length){out.textContent='保存イベントがありません。';return}const a=$('intervalStart'),b=$('intervalEnd');if(!a.value)a.value=String(Math.min(...seq));if(!b.value)b.value=String(Math.max(...seq));const r=JuglogInterval.analyze(view,active,Number(a.value),Number(b.value));const rate=n=>n===null?'—':'1/'+n.toFixed(2);out.textContent=`対象イベント ${r.events}件｜本人G ${r.games}G｜BB ${r.bb}（${rate(r.bbRate)}）｜RB ${r.rb}（${rate(r.rbRate)}）｜合算 ${rate(r.bonusRate)}｜ぶどう ${r.grape}（${rate(r.grapeRate)}）｜チェリー ${r.cherry}（${rate(r.cherryRate)}）${r.measuredComplete?'':'｜小役確率は全G実測でないため表示しません'}${r.invalidG?'｜不正なG数イベントを検出':''}`;}catch(e){out.textContent='集計できません：'+e.message}}
 $('intervalAnalyzeBtn').addEventListener('click',renderInterval);
 // P8: compare only committed event slices. Checkpoints are immutable boundary references.
 const compareSelectorIds=['intervalCompareAStart','intervalCompareAEnd','intervalCompareBStart','intervalCompareBEnd'];
@@ -2592,23 +2832,34 @@ $('intervalCompareBtn').addEventListener('click',renderIntervalCompare);
 // Every render still updates live counters, writer/lease/busy status and controls.
 // A fresh refresh() replaces view, so data modifications always invalidate this cache.
 let stage17HeavyView=null,stage17HeavyActive=null,stage17GuessKey=null,stage17CardKey=null;
+// The explicitly hidden engine iframe supplies the public ledger API, not these DOM panels.
+// Keep standalone P31 rendering and all ledger read/write APIs unchanged.
+function stage23LedgerDomNeeded(){
+ try{const frame=window.frameElement;return !(frame&&frame.id==='p31-frame'&&frame.getAttribute('aria-hidden')==='true');}catch{return true;}
+}
+let stage23LedgerDomRendered=false;
 function stage17RenderHeavy(s){
  const changed=stage17HeavyView!==view||stage17HeavyActive!==active;
  const guessKey=$('guessScope').value+'\u0000'+$('guessMode').value;
  const cardKey=$('cardLabel').value;
  if(changed||stage17GuessKey!==guessKey)renderGuess(s);
- if(changed)renderFinance(s);
+ const ledgerNeeded=stage23LedgerDomNeeded();
+ if(ledgerNeeded){
+ const ledgerChanged=changed||!stage23LedgerDomRendered;
+ if(ledgerChanged)renderFinance(s);
  else{
   const enabled=!!s&&writer&&!busy&&!pending.length;
   $('financeAddBtn').disabled=!enabled;
   document.querySelectorAll('#financeRows button').forEach(b=>{b.disabled=!enabled});
  }
- if(changed||stage17CardKey!==cardKey)renderCards(s);
+ if(ledgerChanged||stage17CardKey!==cardKey)renderCards(s);
  else{
   const enabled=!!s&&s.status==='ACTIVE'&&writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead();
   $('cardAddBtn').disabled=!enabled;
   document.querySelectorAll('#cardRows button').forEach(b=>{b.disabled=!writer||busy||pending.length>0});
  }
+ stage23LedgerDomRendered=true;
+ }else stage23LedgerDomRendered=false;
  // Set the cache only after all rendering completes successfully.
  stage17HeavyView=view;stage17HeavyActive=active;stage17GuessKey=guessKey;stage17CardKey=cardKey;
 }
@@ -2649,7 +2900,7 @@ function stage17RenderHeavyForCurrentTab(s){
  }
  stage17RenderHeavy(s);
 }
-function render(){if(project){try{if(active&&project.has(active))localStorage.setItem('juglog_stage19_test_20261126_active_session',active);else localStorage.removeItem('juglog_stage19_test_20261126_active_session') }catch{}}window.dispatchEvent(new CustomEvent('juglog:p31:state-v1',{detail:Object.freeze({writer:!!writer,busy:!!busy,pending:pending.length,active:!!active,visible:!document.hidden})}));syncEmergencyExport();const s=project?.get(active);$('activeSummary').textContent=s?`${s.store}｜${s.machine}｜${s.number}番台 ｜ ${s.status}`:'実戦未選択';$('noSession').classList.toggle('hidden',!!s);$('playing').classList.toggle('hidden',!s);$('saveStatus').textContent=pending.length?`未保存 ${pending.length}`:writer?'保存済み':'閲覧専用';if(!writer){$('saveStatus').textContent='閲覧専用：'+leaseReason;}$('saveStatus').title=writer?'この画面で入力可能です。':`${leaseReason}。自動的に再確認します。`;$('saveStatus').setAttribute('aria-label',writer?'保存済み・入力可能':`閲覧専用：${leaseReason}`);if(s){$('totalG').textContent=(s.hallTotalLive??s.g).toLocaleString();$('personalG').textContent=s.g.toLocaleString();$('currentG').textContent=s.current??'—';$('grapeN').textContent=s.grape;$('cherryN').textContent=s.cherry;const rateReady=s.g>0&&!s.hasUnmeasuredG&&s.measuredG===s.g;$('grapeRate').textContent=rateReady&&s.grape>0?'1/'+(s.measuredG/s.grape).toFixed(2):'—';$('cherryRate').textContent=rateReady&&s.cherry>0?'1/'+(s.measuredG/s.cherry).toFixed(2):'—';$('bbN').textContent=s.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length;$('rbN').textContent=s.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length;$('pendingN').textContent=s.bonuses.filter(b=>b.pendingReview).length;$('uncompletedN').textContent=s.bonuses.filter(b=>!b.completed).length;const hall=s.snapshots.at(-1),hallOK=hall&&Number.isSafeInteger(hall.totalG)&&hall.totalG>0&&Number.isSafeInteger(hall.bb)&&hall.bb>=0&&Number.isSafeInteger(hall.rb)&&hall.rb>=0&&hall.bb+hall.rb<=hall.totalG;const hr=(v)=>hallOK&&v>0?'1/'+(hall.totalG/v).toFixed(1):'—';$('hallBBRate').textContent=hr(hall?.bb);$('hallRBRate').textContent=hr(hall?.rb);$('hallCombinedRate').textContent=hr((hall?.bb??0)+(hall?.rb??0));$('hallProbBase').textContent=hallOK?hall.totalG.toLocaleString()+'G基準':'同一観測のG・BB・RBが必要';const snap=s.snapshots.at(-1);$('hallView').textContent=snap?`最終観測：累計G ${snap.totalG??'不明'}／現在G ${snap.currentG??'不明'}／BB ${snap.bb??'不明'}／RB ${snap.rb??'不明'}`:'ホール観測値は未入力';$('bonuses').replaceChildren();const bonusSessionEvents=view.filter(e=>e.sessionId===active),bonusEffectiveEvents=correctedEvents(bonusSessionEvents),bonusLastEffective=bonusEffectiveEvents.at(-1),bonusCompletionById=new Map(bonusEffectiveEvents.filter(e=>e.type==='BONUS_COMPLETED').map(e=>[e.bonusId,e])),firstPendingBonus=s.bonuses.find(x=>x.pendingReview),hasBlockingBonus=s.bonuses.some(x=>!x.completed&&!x.pendingReview);const bonusFragment=document.createDocumentFragment();s.bonuses.slice().reverse().forEach(b=>{const line=document.createElement('div');line.className='event';const label=document.createElement('span');label.textContent=`${b.bonusType}｜${b.triggerVerification==='confirmed'?b.trigger+'（確認済み）':b.trigger==='不明'?'契機不明':b.trigger+'（旧版・未検証）'}｜${b.pendingReview?'保留':b.completed?'消化済み':'未消化'}`;line.append(label);if(b.pendingReview){
+function render(){if(project){try{if(active&&project.has(active))localStorage.setItem('juglog_stage23_isolated_20261202_active_session',active);else localStorage.removeItem('juglog_stage23_isolated_20261202_active_session') }catch{}}window.dispatchEvent(new CustomEvent('juglog:p31:state-v1',{detail:Object.freeze({writer:!!writer,busy:!!busy,pending:pending.length,active:!!active,visible:!document.hidden})}));syncEmergencyExport();const s=project?.get(active);$('activeSummary').textContent=s?`${s.store}｜${s.machine}｜${s.number}番台 ｜ ${s.status}`:'実戦未選択';$('noSession').classList.toggle('hidden',!!s);$('playing').classList.toggle('hidden',!s);$('saveStatus').textContent=pending.length?`未保存 ${pending.length}`:writer?'保存済み':'閲覧専用';if(!writer){$('saveStatus').textContent='閲覧専用：'+leaseReason;}$('saveStatus').title=writer?'この画面で入力可能です。':`${leaseReason}。自動的に再確認します。`;$('saveStatus').setAttribute('aria-label',writer?'保存済み・入力可能':`閲覧専用：${leaseReason}`);if(s){$('totalG').textContent=(s.hallTotalLive??s.g).toLocaleString();$('personalG').textContent=s.g.toLocaleString();$('currentG').textContent=s.current??'—';$('grapeN').textContent=s.grape;$('cherryN').textContent=s.cherry;const rateReady=s.g>0&&!s.hasUnmeasuredG&&s.measuredG===s.g;$('grapeRate').textContent=rateReady&&s.grape>0?'1/'+(s.measuredG/s.grape).toFixed(2):'—';$('cherryRate').textContent=rateReady&&s.cherry>0?'1/'+(s.measuredG/s.cherry).toFixed(2):'—';$('bbN').textContent=s.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length;$('rbN').textContent=s.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length;$('pendingN').textContent=s.bonuses.filter(b=>b.pendingReview).length;$('uncompletedN').textContent=s.bonuses.filter(b=>!b.completed).length;const hall=s.snapshots.at(-1),hallOK=hall&&Number.isSafeInteger(hall.totalG)&&hall.totalG>0&&Number.isSafeInteger(hall.bb)&&hall.bb>=0&&Number.isSafeInteger(hall.rb)&&hall.rb>=0&&hall.bb+hall.rb<=hall.totalG;const hr=(v)=>hallOK&&v>0?'1/'+(hall.totalG/v).toFixed(1):'—';$('hallBBRate').textContent=hr(hall?.bb);$('hallRBRate').textContent=hr(hall?.rb);$('hallCombinedRate').textContent=hr((hall?.bb??0)+(hall?.rb??0));$('hallProbBase').textContent=hallOK?hall.totalG.toLocaleString()+'G基準':'同一観測のG・BB・RBが必要';const snap=s.snapshots.at(-1);$('hallView').textContent=snap?`最終観測：累計G ${snap.totalG??'不明'}／現在G ${snap.currentG??'不明'}／BB ${snap.bb??'不明'}／RB ${snap.rb??'不明'}`:'ホール観測値は未入力';$('bonuses').replaceChildren();const bonusSessionEvents=stage23SessionRows(active),bonusEffectiveEvents=correctedEvents(bonusSessionEvents),bonusLastEffective=bonusEffectiveEvents.at(-1),bonusCompletionById=new Map(bonusEffectiveEvents.filter(e=>e.type==='BONUS_COMPLETED').map(e=>[e.bonusId,e])),firstPendingBonus=s.bonuses.find(x=>x.pendingReview),hasBlockingBonus=s.bonuses.some(x=>!x.completed&&!x.pendingReview);const bonusFragment=document.createDocumentFragment();s.bonuses.slice().reverse().forEach(b=>{const line=document.createElement('div');line.className='event';const label=document.createElement('span');label.textContent=`${b.bonusType}｜${b.triggerVerification==='confirmed'?b.trigger+'（確認済み）':b.trigger==='不明'?'契機不明':b.trigger+'（旧版・未検証）'}｜${b.pendingReview?'保留':b.completed?'消化済み':'未消化'}`;line.append(label);if(b.pendingReview){
  const confirmBtn=document.createElement('button');confirmBtn.textContent='保留を確認';
  const firstPending=firstPendingBonus;
  const blocking=hasBlockingBonus;
@@ -2664,13 +2915,13 @@ function render(){if(project){try{if(active&&project.has(active))localStorage.se
   btn.disabled=!writer||busy||!!pending.length||s.status!=='ACTIVE';
   btn.title='この消化完了が実戦の最後の有効操作である場合に限り訂正できます';
   btn.onclick=()=>{
-   const events=view.filter(e=>e.sessionId===active),valid=correctedEvents(events),tail=valid.at(-1);
+   const events=stage23SessionRows(active),valid=correctedEvents(events),tail=valid.at(-1);
    if(!writer||busy||pending.length||tail?.eventId!==completion.eventId){alert('後続操作があるため訂正できません。記録を確認してください。');return}
    if(confirm(b.bonusType+'の消化完了を訂正しますか？\n消化完了直前の現在Gに戻し、ボーナスを未消化扱いにします。'))run([{type:'EVENT_CANCELLED',targetEventId:completion.eventId}]);
   };line.append(btn);
  }
  }else if(!b.completed){const btn=document.createElement('button');btn.textContent='消化完了';btn.disabled=!writer||busy||!!pending.length||s.status!=='ACTIVE';btn.onclick=()=>{const now=project?.get(active);if(!now||now.status!=='ACTIVE'||!now.bonuses.some(x=>x.bonusId===b.bonusId&&!x.completed&&!x.pendingReview))return;if(confirm(b.bonusType+'を消化完了し、現在Gを0にしますか？'))run([{type:'BONUS_COMPLETED',bonusId:b.bonusId,completedSegmentId:now.segment}])};line.append(btn)}bonusFragment.append(line)});$('bonuses').append(bonusFragment);['grapeBtn','cherryBtn','bbBtn','rbBtn','addGBtn','quick50','quick100','grapeMinus','cherryMinus','bbMinus','rbMinus','snapshotBtn','pauseBtn','resumeBtn','closeBtn','undoBtn'].forEach(id=>$(id).disabled=!writer||busy||pending.length>0||(s.status!=='ACTIVE'&&!['resumeBtn','undoBtn'].includes(id))||(s.status==='ACTIVE'&&id==='resumeBtn'));const outstanding=s.bonuses.slice().reverse().find(b=>!b.completed&&!b.pendingReview);$('quickComplete').hidden=!outstanding;$('quickComplete').disabled=!writer||busy||pending.length>0||s.status!=='ACTIVE';$('quickComplete').textContent=outstanding?outstanding.bonusType+' 消化完了':'';$('quickComplete').title=outstanding?'消化完了で現在Gを0にします':'';$('quickComplete').setAttribute('aria-label',outstanding?outstanding.bonusType+'を消化完了し、現在Gを0にする':'消化完了');}
-if(currentTab==='history'){renderInterval();drawCheckpoints();$('historyRows').replaceChildren();const historyVisible=[];let historyCount=0;const historyShowAll=$('historyScope').value==='all'||!active;for(let i=view.length-1;i>=0;i--){const e=view[i];if(!historyShowAll&&e.sessionId!==active)continue;historyCount++;if(historyExpanded||historyVisible.length<10)historyVisible.push(e)}const historyMore=$('historyMoreBtn');historyMore.hidden=historyCount<=10;historyMore.textContent=historyExpanded?'古い履歴を折りたたむ':`過去の履歴をすべて表示（残り${historyCount-10}件）`;historyMore.setAttribute('aria-expanded',String(historyExpanded));const historyFragment=document.createDocumentFragment();historyVisible.forEach(e=>{const d=document.createElement('div');d.className='event';const text=document.createElement('span');text.textContent=`#${e.commitSequence} ${nice(e)}`;d.append(text);if(e.type==='EVENT_CANCELLED'){const b=document.createElement('button');b.textContent='取消を復元';b.disabled=!writer;b.onclick=()=>{const target=view.find(x=>x.eventId===e.targetEventId);const relevant=view.filter(x=>x.sessionId===e.sessionId);const state=new Set();for(const x of relevant){if(x.type==='EVENT_CANCELLED')state.add(x.targetEventId);if(x.type==='EVENT_RESTORED')state.delete(x.targetEventId)}if(!target||!state.has(e.targetEventId)){alert('この操作は現在取消済みではありません。');return}if(target.type==='BONUS_COMPLETED'&&view.at(-1)?.eventId!==e.eventId){alert('消化完了の取消後に操作があるため、復元できません。');return}if(target.type==='BONUS_AWARDED'&&(replay(relevant).get(e.sessionId)?.bonuses.some(x=>x.bonusId===target.bonusId)||correctedEvents(relevant).some(x=>['BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED'].includes(x.type)&&x.bonusId===target.bonusId))){alert('同一ボーナスまたは依存操作が有効なため、復元を保留します。');return}if(confirm('取消した操作を復元しますか？'))run([{type:'EVENT_RESTORED',targetEventId:e.targetEventId}])};d.append(b)}historyFragment.append(d)});$('historyRows').append(historyFragment);} $('leaseInfo').textContent=writer?`入力権限あり（世代 ${epoch}）。3秒ごとに更新します。`:`閲覧専用：${leaseReason}。${leaseWaitSeconds!==null?`前回確認時の期限まで約${leaseWaitSeconds}秒。`:''}表示中は入力できません。自動再確認は3秒間隔です。`; $('takeoverBtn').disabled=writer;stage17RenderHeavyForCurrentTab(s);if(currentTab==='graphs')renderGraphs(s);if(currentTab==='history')renderSessionHistory();if(currentTab==='settings')renderAudit();if(currentTab==='guess')renderPreseatHistory()}
+if(currentTab==='history'){renderInterval();drawCheckpoints();$('historyRows').replaceChildren();const historyVisible=[];let historyCount=0;const historyShowAll=$('historyScope').value==='all'||!active;const historySource=historyShowAll?view:stage23SessionRows(active);for(let i=historySource.length-1;i>=0;i--){const e=historySource[i];historyCount++;if(historyExpanded||historyVisible.length<10)historyVisible.push(e)}const historyMore=$('historyMoreBtn');historyMore.hidden=historyCount<=10;historyMore.textContent=historyExpanded?'古い履歴を折りたたむ':`過去の履歴をすべて表示（残り${historyCount-10}件）`;historyMore.setAttribute('aria-expanded',String(historyExpanded));const historyFragment=document.createDocumentFragment();historyVisible.forEach(e=>{const d=document.createElement('div');d.className='event';const text=document.createElement('span');text.textContent=`#${e.commitSequence} ${nice(e)}`;d.append(text);if(e.type==='EVENT_CANCELLED'){const b=document.createElement('button');b.textContent='取消を復元';b.disabled=!writer;b.onclick=()=>{const target=view.find(x=>x.eventId===e.targetEventId);const relevant=stage23SessionRows(e.sessionId);const state=new Set();for(const x of relevant){if(x.type==='EVENT_CANCELLED')state.add(x.targetEventId);if(x.type==='EVENT_RESTORED')state.delete(x.targetEventId)}if(!target||!state.has(e.targetEventId)){alert('この操作は現在取消済みではありません。');return}if(target.type==='BONUS_COMPLETED'&&view.at(-1)?.eventId!==e.eventId){alert('消化完了の取消後に操作があるため、復元できません。');return}if(target.type==='BONUS_AWARDED'&&(replay(relevant).get(e.sessionId)?.bonuses.some(x=>x.bonusId===target.bonusId)||correctedEvents(relevant).some(x=>['BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED'].includes(x.type)&&x.bonusId===target.bonusId))){alert('同一ボーナスまたは依存操作が有効なため、復元を保留します。');return}if(confirm('取消した操作を復元しますか？'))run([{type:'EVENT_RESTORED',targetEventId:e.targetEventId}])};d.append(b)}historyFragment.append(d)});$('historyRows').append(historyFragment);} $('leaseInfo').textContent=writer?`入力権限あり（世代 ${epoch}）。3秒ごとに更新します。`:`閲覧専用：${leaseReason}。${leaseWaitSeconds!==null?`前回確認時の期限まで約${leaseWaitSeconds}秒。`:''}表示中は入力できません。自動再確認は3秒間隔です。`; $('takeoverBtn').disabled=writer;stage17RenderHeavyForCurrentTab(s);if(currentTab==='graphs')renderGraphs(s);if(currentTab==='history')renderSessionHistory();if(currentTab==='settings')renderAudit();if(currentTab==='guess')renderPreseatHistory()}
 function switchTab(tab){if(tab==='settings'&&db)void renderBackupOverview();const changed=currentTab!==tab;currentTab=tab;document.querySelectorAll('main>section').forEach(el=>el.classList.toggle('hidden',el.id!==`tab-${tab}`));document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(changed&&project)render()}document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 function modal(title,html,onOk){$('modal').querySelector('button[value="cancel"]').style.display='';$('modalOk').textContent='確定';$('modalTitle').textContent=title;$('modalContent').innerHTML=html;const dialog=$('modal');const machineSelect=$('machineSelect');if(machineSelect){machineSelect.onchange=()=>{$('machineInput').hidden=machineSelect.value!=='other';};}dialog.showModal();const form=dialog.querySelector('form');form.onsubmit=e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();Promise.resolve(onOk()).then(ok=>{if(ok!==false)dialog.close()}).catch(err=>showAlert(err.message,'danger'))}}
 function num(id){const val=$(id).value.trim();if(!val)return null;const n=Number(val);if(!Number.isSafeInteger(n)||n<0)throw Error('数値は0以上の整数で入力してください');return n}
@@ -2696,28 +2947,28 @@ const v43Cases=[
  ['v41-04','終了済み実戦の再開前に確認ダイアログ'],
  ['v41-05','ライトテーマの設定推測確率が判読可能']
 ];
-const v43CheckStorage='juglog_stage19_test_20261126_checks';let v43Checked={};try{v43Checked=JSON.parse(localStorage.getItem(v43CheckStorage)||'{}')}catch{};
+const v43CheckStorage='juglog_stage23_isolated_20261202_checks';let v43Checked={};try{v43Checked=JSON.parse(localStorage.getItem(v43CheckStorage)||'{}')}catch{};
 function renderV43Checks(){const container=$('v43TestItems');container.replaceChildren();for(const [id,label] of v43Cases){const row=document.createElement('label');row.className='measure-check';row.style.cssText='padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-weight:400';const input=document.createElement('input');input.type='checkbox';input.checked=!!v43Checked[id];input.dataset.caseId=id;input.onchange=()=>{v43Checked[id]=input.checked;try{localStorage.setItem(v43CheckStorage,JSON.stringify(v43Checked))}catch{};updateV43CheckSummary()};const txt=document.createElement('span');txt.textContent=`${id}｜${label}`;row.append(input,txt);container.append(row)}updateV43CheckSummary()}
 function updateV43CheckSummary(){const n=v43Cases.filter(([id])=>v43Checked[id]).length;$('v43TestSummary').textContent=`確認済み ${n} / ${v43Cases.length} 項目。未確認は合格扱いにしません。`}
 $('v43CopyReport').onclick=async()=>{const lines=['ジャグログ Phase 3 開発 v43 統合検証｜手動チェック結果',`作成日時：${new Date().toLocaleString('ja-JP')}`,...v43Cases.map(([id,label])=>`${v43Checked[id]?'[確認]':'[未確認]'} ${id} ${label}`),'注意：チェックは利用者による申告であり、自動試験の合格を意味しません。'];const val=lines.join('\n');try{await navigator.clipboard.writeText(val);alert('検証結果をコピーしました。')}catch{prompt('検証結果をコピーしてください',val)}};
 $('v43ResetChecks').onclick=()=>{if(!confirm('検証チェックのみリセットします。実戦データは変更しません。よろしいですか？'))return;v43Checked={};try{localStorage.removeItem(v43CheckStorage)}catch{};renderV43Checks()};renderV43Checks();
 /* P13 noncritical UI preference only: no IndexedDB or event-store writes. */
-const minusGuardKey='juglog_stage19_test_20261126_minus_guard';
+const minusGuardKey='juglog_stage23_isolated_20261202_minus_guard';
 function setMinusGuard(enabled){document.documentElement.dataset.minusGuard=enabled?'on':'off';$('minusGuard').checked=enabled;}
 let minusGuardSaved=false;try{minusGuardSaved=localStorage.getItem(minusGuardKey)==='on'}catch{}
 setMinusGuard(minusGuardSaved);
 $('minusGuard').onchange=e=>{const enabled=!!e.target.checked;setMinusGuard(enabled);try{localStorage.setItem(minusGuardKey,enabled?'on':'off')}catch{}};
-$('themeMode').value=document.documentElement.dataset.theme;$('themeMode').onchange=e=>{const mode=e.target.value;document.documentElement.dataset.theme=mode;try{localStorage.setItem('juglog_stage19_test_20261126_theme',mode)}catch{}};
+$('themeMode').value=document.documentElement.dataset.theme;$('themeMode').onchange=e=>{const mode=e.target.value;document.documentElement.dataset.theme=mode;try{localStorage.setItem('juglog_stage23_isolated_20261202_theme',mode)}catch{}};
 function canChangeSessionContext(){if(busy||pending.length){showAlert('保存処理中または未保存の操作があります。保存を再試行するか緊急退避してから台切替・新規実戦作成を行ってください。','danger');return false}return true}
-$('newBtn').onclick=()=>{if(!canChangeSessionContext())return;modal('実戦を作成','<div class="field"><label>日付</label><input id="dateInput" type="date" value="'+new Date().toLocaleDateString('sv-SE')+'"></div><div class="field"><label>店舗</label><input id="storeInput" placeholder="店舗名"></div><div class="field"><label>機種</label><select id="machineSelect"><option value="マイジャグラーV">マイジャグラーV</option><option value="マイジャグラーVI">マイジャグラーVI</option><option value="ネオアイムジャグラーEX">ネオアイムジャグラーEX</option><option value="ファンキージャグラー2">ファンキージャグラー2</option><option value="ゴーゴージャグラー3">ゴーゴージャグラー3</option><option value="ミスタージャグラー">ミスタージャグラー</option><option value="ウルトラミラクルジャグラー">ウルトラミラクルジャグラー</option><option value="ジャグラーガールズSS">ジャグラーガールズSS</option><option value="ハッピージャグラーVⅢ">ハッピージャグラーVⅢ</option><option value="other">その他（手入力）</option></select><input id="machineInput" maxlength="120" placeholder="機種名を入力" hidden></div><div class="field"><label>台番号（任意）</label><input id="numberInput" placeholder="未入力でも可" inputmode="numeric"></div><div class="field"><label><input id="createMeasuredBoth" type="checkbox">この実戦では追加した全Gの小役を実測する（途中変更可）</label></div>',async()=>{const store=$('storeInput').value.trim(),machine=($('machineSelect').value==='other'?$('machineInput').value:$('machineSelect').value).trim(),number=$('numberInput').value.trim(),date=$('dateInput').value;if(!store||!machine||!date){alert('日付・店舗・機種を入力してください');return false}const sessionId=UID(),segmentId=UID();const saved=await run([{type:'SESSION_CREATED',sessionId,segmentId,store,machine,number,date}]);if(!saved)return false;active=sessionId;try{localStorage.setItem('juglog_stage19_test_20261126_measure_session_v1:'+sessionId,String($('createMeasuredBoth').checked))}catch{}$('measuredBoth').checked=$('createMeasuredBoth').checked;restoreV45Ui();render()})};
-$('sessionsBtn').onclick=()=>{if(!canChangeSessionContext())return;let html='<div style="max-height:55vh;overflow:auto">';for(const s of project?.values()||[])html+=`<p><button class="selectSession" data-id="${s.id}">${escapeHtml(s.store)}｜${escapeHtml(s.number)}番台（${s.status}）</button></p>`;html+='</div><p><button id="newSessionFromList">＋ 新規実戦を作成</button></p>';modal('台一覧',html,()=>true);$('modalOk').textContent='閉じる';$('modal').querySelector('button[value="cancel"]').style.display='none';$('newSessionFromList').onclick=()=>{$('modal').close();$('newBtn').click()};document.querySelectorAll('.selectSession').forEach(b=>b.onclick=()=>{if(!canChangeSessionContext())return;active=b.dataset.id;restoreV45Ui();$('modal').close();switchTab('play');render()})};function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('newBtn').onclick=()=>{if(!canChangeSessionContext())return;modal('実戦を作成','<div class="field"><label>日付</label><input id="dateInput" type="date" value="'+new Date().toLocaleDateString('sv-SE')+'"></div><div class="field"><label>店舗</label><input id="storeInput" placeholder="店舗名"></div><div class="field"><label>機種</label><select id="machineSelect"><option value="マイジャグラーV">マイジャグラーV</option><option value="マイジャグラーVI">マイジャグラーVI</option><option value="ネオアイムジャグラーEX">ネオアイムジャグラーEX</option><option value="ファンキージャグラー2">ファンキージャグラー2</option><option value="ゴーゴージャグラー3">ゴーゴージャグラー3</option><option value="ミスタージャグラー">ミスタージャグラー</option><option value="ウルトラミラクルジャグラー">ウルトラミラクルジャグラー</option><option value="ジャグラーガールズSS">ジャグラーガールズSS</option><option value="ハッピージャグラーVⅢ">ハッピージャグラーVⅢ</option><option value="other">その他（手入力）</option></select><input id="machineInput" maxlength="120" placeholder="機種名を入力" hidden></div><div class="field"><label>台番号（任意）</label><input id="numberInput" placeholder="未入力でも可" inputmode="numeric"></div><div class="field"><label><input id="createMeasuredBoth" type="checkbox">この実戦では追加した全Gの小役を実測する（途中変更可）</label></div>',async()=>{const store=$('storeInput').value.trim(),machine=($('machineSelect').value==='other'?$('machineInput').value:$('machineSelect').value).trim(),number=$('numberInput').value.trim(),date=$('dateInput').value;if(!store||!machine||!date){alert('日付・店舗・機種を入力してください');return false}const sessionId=UID(),segmentId=UID();const saved=await run([{type:'SESSION_CREATED',sessionId,segmentId,store,machine,number,date}]);if(!saved)return false;active=sessionId;try{localStorage.setItem('juglog_stage23_isolated_20261202_measure_session_v1:'+sessionId,String($('createMeasuredBoth').checked))}catch{}$('measuredBoth').checked=$('createMeasuredBoth').checked;restoreV45Ui();render()})};
+$('sessionsBtn').onclick=()=>{if(!canChangeSessionContext())return;let html='<div style="max-height:55vh;overflow:auto">';for(const s of project?.values()||[])html+=`<p><button class="selectSession" data-id="${s.id}">${escapeHtml(s.store)}｜${escapeHtml(s.number)}番台（${s.status}）</button></p>`;html+='</div><p><button id="newSessionFromList">＋ 新規実戦を作成</button></p>';modal('台一覧',html,()=>true);$('modalOk').textContent='閉じる';$('modal').querySelector('button[value="cancel"]').style.display='none';$('newSessionFromList').onclick=()=>{$('modal').close();$('newBtn').click()};document.querySelectorAll('.selectSession').forEach(b=>b.onclick=async()=>{const result=await stage23SelectSession(b.dataset.id);if(result.status==='selected'){$('modal').close();switchTab('play');}else showAlert('実戦を切り替えられません。保存状態を確認してください。','danger')})};function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 // Phase 8 isolated accepted-operation journal, stored before P31 append.
 // This does not write to the event store and is NOT a guarantee of commit.
-const P8_JOURNAL_KEY='juglog_stage19_test_20261126_attempt_journal';
+const P8_JOURNAL_KEY='juglog_stage23_isolated_20261202_attempt_journal';
 // A durable, identity-only reconciliation receipt survives Safari reload.
 // It never authorizes a replay/write; the DB and effective view must match.
-const P8_RECEIPT_KEY='juglog_stage19_test_20261126_last_confirmed_receipt_v1';
+const P8_RECEIPT_KEY='juglog_stage23_isolated_20261202_last_confirmed_receipt_v1';
 function p8ReceiptRead(){
  try{const raw=localStorage.getItem(P8_RECEIPT_KEY);if(!raw)return null;
   const row=JSON.parse(raw);return p8ValidRecoveryPayload(row)?row:{invalid:true};
@@ -2737,11 +2988,11 @@ function p8JournalRead(){
   return x;
  }catch(e){return {invalid:true};}
 }
-function p8JournalWrite(operationId,prepared,stage){
- const row={version:1,operationId,prepared,stage,recordedAt:new Date().toISOString()};
+function p8JournalWrite(operationId,prepared,stage,anchor=null){
+ const row={version:1,operationId,prepared,stage,anchor,recordedAt:new Date().toISOString()};
  localStorage.setItem(P8_JOURNAL_KEY,JSON.stringify(row));
  const verified=p8JournalRead();
- if(!verified||verified.invalid||JSON.stringify(verified.prepared)!==JSON.stringify(prepared)||verified.operationId!==operationId)throw Error('operation journal verification failed');
+ if(!verified||verified.invalid||JSON.stringify(verified.prepared)!==JSON.stringify(prepared)||verified.operationId!==operationId||verified.stage!==stage||JSON.stringify(verified.anchor)!==JSON.stringify(anchor))throw Error('operation journal verification failed');
  return row;
 }
 function p8JournalFinishSuccess(operationId){
@@ -2756,7 +3007,7 @@ function p8JournalFinishSuccess(operationId){
 }
 function p8JournalMark(operationId,stage){
  try{const old=p8JournalRead();if(!old||old.invalid||old.operationId!==operationId)return false;
-  p8JournalWrite(operationId,old.prepared,stage);
+  p8JournalWrite(operationId,old.prepared,stage,old.anchor??null);
   const verified=p8JournalRead();
   return !!verified&&!verified.invalid&&verified.operationId===operationId&&verified.stage===stage;
  }catch(_e){return false;/* journal remains conservatively blocked */}
@@ -2859,14 +3110,14 @@ window.__p8ReconcileApi=Object.freeze({
       result.viewCount!==journal.prepared.length)return Object.freeze({ok:false,reason:'saved-projection-mismatch'});
    return await this.acknowledgeSaved();
   }
-  if(result.state!=='未保存')return Object.freeze({ok:false,reason:'not-provably-unsaved'});
+  if(result.state!=='未保存'||journal.stage!=='accepted-before-append'||!stage23AnchorMatches(journal.anchor,journal.operationId,journal.prepared,journal.anchor?.sequence,journal.anchor?.lastEventId))return Object.freeze({ok:false,reason:'not-provably-unsaved-or-anchor-missing'});
   // Recheck unchanged journal immediately before the explicitly authorized resend.
   if(JSON.stringify(p8JournalRead())!==JSON.stringify(journal))return Object.freeze({ok:false,reason:'journal-changed'});
   if(reloaded){
    // append() uses the immutable prepared records for the actual write. `items`
    // is populated only for the existing retryQueue() interface.
    pending.push({items:journal.prepared.map(e=>({...e})),prepared:journal.prepared,
-    operationId:journal.operationId,since:Date.now(),restoredFromJournal:true});
+    operationId:journal.operationId,since:Date.now(),anchor:journal.anchor,restoredFromJournal:true});
    updateQueue();
   }
   const ok=await retryQueue();
@@ -2880,40 +3131,49 @@ window.__p8ReconcileApi=Object.freeze({
   const result=await classify(db,[{operationId:last.operationId,prepared:last.prepared}]);
   // This projection inspection only reads the last successfully refreshed in-memory event list.
   // A committed IndexedDB event and a visible/effective event are deliberately separate claims.
-  const expectedIds=new Set(last.prepared.map(e=>e.eventId));
-  const displayed=view.filter(e=>expectedIds.has(e.eventId));
-  const effectiveIds=new Set(correctedEvents(view).map(e=>e.eventId));
+  const {expectedIds,displayed,effectiveIds}=stage23ReceiptProjection(view,last.prepared);
   const projection=displayed.length===0?'not-in-memory-view':
     displayed.length!==expectedIds.size?'partial-in-memory-view':
-    displayed.every(e=>effectiveIds.has(e.eventId))?'effective-in-memory-view':'cancelled-or-restored-view';
+    stage23EffectiveMatch(displayed,last.prepared,view,effectiveIds)?'effective-in-memory-view':'cancelled-or-restored-view';
   return Object.freeze({state:result?.state||'判定不能',reason:result?.reason||'unknown',operationId:last.operationId,projection,expectedCount:expectedIds.size,viewCount:displayed.length});
  }
 });
 // Phase 8 read-only view capability: use the same already-replayed P31 project.
 // No event write, no DB access, no raw mutable references are returned.
+// Opaque display revision: never use for persistence or writer permissions.
+let stage23ViewRevisionState=null;
+function stage23ViewRevision(){
+ const previous=stage23ViewRevisionState;
+ if(!previous||previous.view!==view||previous.project!==project||previous.active!==active){
+  stage23ViewRevisionState={view,project,active,token:Object.freeze({})};
+ }
+ return stage23ViewRevisionState.token;
+}
+function stage23PersonalSummary(){
+ const s=project?.get(active);if(!s)return null;
+ const bonuses=s.bonuses.filter(b=>!b.pendingReview);
+ return Object.freeze({personalG:s.g,bb:bonuses.filter(b=>b.bonusType==='BB').length,rb:bonuses.filter(b=>b.bonusType==='RB').length});
+}
 window.__p8ViewsApi=Object.freeze({
+ revision:stage23ViewRevision,
+ personalSummary:stage23PersonalSummary,
  // Read-only listing from the already projected P31 sessions, never from a second DB.
  listSessions(){
-   const items=Array.from(project?.values()||[]).map(s=>({
-     id:s.id,store:s.store,machine:s.machine,number:s.number,date:s.date,status:s.status,
-     personalG:s.g,bb:s.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length,
-     rb:s.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length,
-     isActive:s.id===active
-   }));
+   const items=stage23ListForDisplay();
    return JSON.parse(JSON.stringify(items));
  },
  snapshotFor(sessionId){
    if(typeof sessionId!=='string'||!sessionId||sessionId.length>256)return {ok:false,reason:'invalid-session-id'};
    const s=project?.get(sessionId);
    if(!s)return {ok:false,reason:'session-not-found'};
-   const effective=correctedEvents(view.filter(e=>e.sessionId===sessionId));
+   const effective=correctedEvents(stage23SessionRows(sessionId));
    const fmt=e=>({sessionId:e.sessionId,type:e.type,sequence:e.commitSequence??null,bonusType:e.bonusType||null,bonusId:e.bonusId||null,awardedAtCurrentG:e.type==='BONUS_AWARDED'?(e.awardedAtCurrentG??null):null,pendingReview:e.type==='BONUS_AWARDED'?e.pendingReview===true:null,trigger:e.type==='BONUS_AWARDED'?(e.trigger||'不明'):null,triggerVerification:e.type==='BONUS_AWARDED'?(e.triggerVerification||'unknown'):null,delta:e.type==='GAMES_RECORDED'?e.delta:null,measuredBoth:e.type==='GAMES_RECORDED'?e.measuredBoth===true:null,netMedals:e.type==='NET_MEDALS_OBSERVED'?e.amount:null,totalG:e.type==='HALL_SNAPSHOT_RECORDED'?e.totalG:null,bb:e.type==='HALL_SNAPSHOT_RECORDED'?e.bb:null,rb:e.type==='HALL_SNAPSHOT_RECORDED'?e.rb:null,recordedAt:e.recordedAt||null});
    return JSON.parse(JSON.stringify({ok:true,session:{id:s.id,store:s.store,machine:s.machine,number:s.number,date:s.date,status:s.status,personalG:s.g},events:effective.map(fmt)}));
  },
  snapshot(){
    const s=project?.get(active);
    if(!s)return Object.freeze({ok:false,reason:'no-selected-session'});
-   const effective=correctedEvents(view.filter(e=>e.sessionId===active));
+   const effective=correctedEvents(stage23SessionRows(active));
    const bonuses=s.bonuses.filter(b=>!b.pendingReview);
    const fmt=e=>({sessionId:e.sessionId,type:e.type,sequence:e.commitSequence??null,bonusType:e.bonusType||null,bonusId:e.bonusId||null,awardedAtCurrentG:e.type==='BONUS_AWARDED'?(e.awardedAtCurrentG??null):null,pendingReview:e.type==='BONUS_AWARDED'?e.pendingReview===true:null,trigger:e.type==='BONUS_AWARDED'?(e.trigger||'不明'):null,triggerVerification:e.type==='BONUS_AWARDED'?(e.triggerVerification||'unknown'):null,delta:e.type==='GAMES_RECORDED'?e.delta:null,measuredBoth:e.type==='GAMES_RECORDED'?e.measuredBoth===true:null,netMedals:e.type==='NET_MEDALS_OBSERVED'?e.amount:null,totalG:e.type==='HALL_SNAPSHOT_RECORDED'?e.totalG:null,bb:e.type==='HALL_SNAPSHOT_RECORDED'?e.bb:null,rb:e.type==='HALL_SNAPSHOT_RECORDED'?e.rb:null,recordedAt:e.recordedAt||null});
    // Read only: never merge a hall observation with personal-session counters.
@@ -2936,7 +3196,7 @@ window.__p8CherryVerificationApi=Object.freeze({
   const n=input.nonOverlapCherries;
   if(!Number.isSafeInteger(n)||n<0||n>s.cherry)return {status:'rejected',reason:'非重複回数が総チェリー回数を超えています'};
   const relevant=new Set(['GAMES_RECORDED','GRAPE_COUNTED','CHERRY_COUNTED','BONUS_AWARDED','BONUS_REVIEW_CONFIRMED','BONUS_COMPLETED']);
-  const sourceEventIds=correctedEvents(view.filter(e=>e.sessionId===s.id)).filter(e=>relevant.has(e.type)).map(e=>e.eventId);
+  const sourceEventIds=correctedEvents(stage23SessionRows(s.id)).filter(e=>relevant.has(e.type)).map(e=>e.eventId);
   return await runForD07F([{type:'NON_OVERLAP_CHERRY_VERIFIED',nonOverlapCherries:n,allCherriesClassified:true,personalGames:s.g,measuredGames:s.measuredG,grapes:s.grape,totalCherries:s.cherry,sourceEventIds,segmentId:s.segment}]);
  }
 });
@@ -2948,7 +3208,7 @@ window.__p8CorrectionApi=Object.freeze({
     if(!s)return Object.freeze({ready:false,sessionId:null,entries:[]});
     const closed=['CLOSED_CONFIRMED','CLOSED_PENDING'].includes(s.status);
     const ready=(s.status==='ACTIVE'||closed)&&!!writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead();
-    const relevant=view.filter(e=>e.sessionId===active);
+    const relevant=stage23SessionRows(active);
     const cancelled=new Set();
     for(const e of relevant){
       if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);
@@ -3012,11 +3272,7 @@ window.__p8SessionApi=Object.freeze({
    ready:!!writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead(),
    sessions:Array.from(project?.values()||[]).map(x=>Object.freeze({id:x.id,store:x.store,number:x.number,date:x.date,status:x.status,isSelected:x.id===active}))});
  },
- select(id){
-  if(typeof id!=='string'||!project?.has(id)||busy||pending.length||p8JournalRead())return Object.freeze({status:'rejected'});
-  active=id;restoreV45Ui();render();
-  return Object.freeze({status:'selected'});
- },
+ async select(id){return stage23SelectSession(id);},
  async transition(action){
   if(!['pause','resume','close'].includes(action))return Object.freeze({status:'rejected'});
   const s=project?.get(active);
@@ -3241,7 +3497,7 @@ window.__p8CountApi = Object.freeze({
       // adjusted measurement still accounts for every counted small role.
       // A bonus, hall observation, or session change remains a hard boundary.
       const adjustment=current-target;
-      const selected=stage14CorrectableGameTail(correctedEvents(view.filter(e=>e.sessionId===active)),active,adjustment);
+      const selected=stage14CorrectableGameTail(correctedEvents(stage23SessionRows(active)),active,adjustment);
       if(!selected.game)return Object.freeze({status:'rejected',reason:selected.reason});
       const last=selected.game;
       if(last.delta===adjustment){
@@ -3322,7 +3578,7 @@ window.__p8CountApi = Object.freeze({
     const state=project?.get(active);
     const bonus=state?.bonuses.slice().reverse().find(b=>!b.completed&&!b.pendingReview);
     if(!state||state.status!=='ACTIVE'||!bonus)return null;
-    const last=correctedEvents(view.filter(e=>e.sessionId===active)).at(-1);
+    const last=correctedEvents(stage23SessionRows(active)).at(-1);
     return Object.freeze({sessionId:active,segmentId:state.segment,bonusId:bonus.bonusId,type:bonus.bonusType,current:state.current,
       canCancel:last?.type==='BONUS_AWARDED'&&last.bonusId===bonus.bonusId&&!view.some(e=>e.sessionId===active&&e.bonusId===bonus.bonusId&&e.type==='BONUS_REVIEW_CONFIRMED')});
   },
@@ -3332,7 +3588,7 @@ window.__p8CountApi = Object.freeze({
        ['sessionId','segmentId','bonusId','current'].some(k=>expected[k]!==actual[k])||
        (action==='cancel'&&!actual.canCancel))return Object.freeze({status:'rejected',reason:'対象の当選記録または実戦状態が変わりました'});
     const event=action==='complete'?{type:'BONUS_COMPLETED',bonusId:actual.bonusId,completedSegmentId:actual.segmentId}:
-      {type:'EVENT_CANCELLED',targetEventId:correctedEvents(view.filter(e=>e.sessionId===active)).at(-1).eventId};
+      {type:'EVENT_CANCELLED',targetEventId:correctedEvents(stage23SessionRows(active)).at(-1).eventId};
     try{return await runForD07F([{...event,sessionId:actual.sessionId,stage19BonusAction:action,stage19BonusId:actual.bonusId,stage19ActionCurrent:actual.current,stage19ActionSegment:actual.segmentId}]);}
     catch(_e){return Object.freeze({status:'unknown'});}
   },
@@ -3340,7 +3596,7 @@ window.__p8CountApi = Object.freeze({
   undoCandidate(){
     const s=project?.get(active);
     const ready=!!s&&s.status==='ACTIVE'&&writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead();
-    const effective=correctedEvents(view.filter(e=>e.sessionId===active));
+    const effective=correctedEvents(stage23SessionRows(active));
     const last=effective.at(-1);
     const accepted=!!last&&['GRAPE_COUNTED','CHERRY_COUNTED','GAMES_RECORDED','BONUS_AWARDED'].includes(last.type);
     const dependent=last?.type==='BONUS_AWARDED'&&(
@@ -3354,14 +3610,14 @@ window.__p8CountApi = Object.freeze({
   minus50Candidate(){
     const s=project?.get(active);
     const ready=!!s&&s.status==='ACTIVE'&&!!writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead();
-    const latest=correctedEvents(view.filter(e=>e.sessionId===active)).at(-1);
+    const latest=correctedEvents(stage23SessionRows(active)).at(-1);
     const match=latest?.type==='GAMES_RECORDED'&&latest.delta===50;
     return Object.freeze({ready:!!ready&&!!match,reason:!ready?'実戦・保存状態を確認してください':!match?'直前の有効操作が+50Gではないため、自動訂正できません。履歴の個別訂正をご利用ください。':''});
   },
   async minus50Latest(){
     const can=this.minus50Candidate();
     if(!can.ready)return Object.freeze({status:'rejected',reason:can.reason});
-    const last=correctedEvents(view.filter(e=>e.sessionId===active)).at(-1);
+    const last=correctedEvents(stage23SessionRows(active)).at(-1);
     if(!last||last.type!=='GAMES_RECORDED'||last.delta!==50)return Object.freeze({status:'rejected',reason:'対象の記録が変更されました'});
     try{return await runForD07F([{type:'EVENT_CANCELLED',targetEventId:last.eventId}]);}
     catch(_e){return Object.freeze({status:'unknown'});}
@@ -3370,7 +3626,7 @@ window.__p8CountApi = Object.freeze({
     const eligible=this.undoCandidate();
     if(!eligible.ready)return Object.freeze({status:'rejected',reason:eligible.reason});
     // Re-evaluate immediately before submission; event validator checks dependencies as well.
-    const ev=correctedEvents(view.filter(e=>e.sessionId===active));
+    const ev=correctedEvents(stage23SessionRows(active));
     const last=ev.at(-1);
     if(!last)return Object.freeze({status:'rejected'});
     try{
@@ -3392,9 +3648,9 @@ for(const type of ['BB','RB'])$(type.toLowerCase()+'Btn').onclick=()=>modal(`${t
 async function addGames(delta){const s=project?.get(active);if(!s||s.status!=='ACTIVE'||!Number.isSafeInteger(delta)||delta<=0){alert('実戦中に1以上の整数Gを入力してください');return false}const ok=await run([{type:'GAMES_RECORDED',delta,measuredBoth:$('measuredBoth').checked,segmentId:s.segment}]);return ok}
 $('addGBtn').onclick=async()=>{try{const n=num('addG');if(!n){alert('1以上のゲーム数を入力してください');return}const original=$('addG').value;const success=await addGames(n);if(success&&$('addG').value===original)$('addG').value=''}catch(err){alert(err.message)}};
 $('quick50').onclick=()=>addGames(50);$('quick100').onclick=()=>addGames(100);
-function findLatestEffectiveType(type,predicate=()=>true){const sessionEvents=view.filter(e=>e.sessionId===active);const cancelled=new Set();for(const e of sessionEvents){if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId)}return sessionEvents.slice().reverse().find(e=>e.type===type&&predicate(e)&&!cancelled.has(e.eventId))}
+function findLatestEffectiveType(type,predicate=()=>true){const sessionEvents=stage23SessionRows(active);const cancelled=new Set();for(const e of sessionEvents){if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId)}return sessionEvents.slice().reverse().find(e=>e.type===type&&predicate(e)&&!cancelled.has(e.eventId))}
 async function subtractFruit(type,name){const s=project?.get(active);if(!s||s.status!=='ACTIVE')return;const target=findLatestEffectiveType(type);if(!target){alert(name+'に取消可能な入力がありません');return}if(!confirm(name+'の直近の有効な1回を取り消しますか？\n他の入力はそのまま残ります。'))return;await run([{type:'EVENT_CANCELLED',targetEventId:target.eventId}])}
-async function subtractBonus(type){const state=project?.get(active);if(!state||state.status!=='ACTIVE')return;const target=findLatestEffectiveType('BONUS_AWARDED',e=>e.bonusType===type);if(!target){alert(type+'に取消可能な記録がありません');return}const b=state.bonuses.find(x=>x.bonusId===target.bonusId);if(!b||b.completed||b.pendingReview||correctedEvents(view.filter(e=>e.sessionId===active)).some(e=>e.type==='BONUS_REVIEW_CONFIRMED'&&e.bonusId===target.bonusId)){alert('消化済み・保留確認済み・保留中または依存関係のあるボーナスは、この操作では取消できません');return}if(!confirm(type+'の直近の有効な当選記録を取り消しますか？'))return;await run([{type:'EVENT_CANCELLED',targetEventId:target.eventId}])}
+async function subtractBonus(type){const state=project?.get(active);if(!state||state.status!=='ACTIVE')return;const target=findLatestEffectiveType('BONUS_AWARDED',e=>e.bonusType===type);if(!target){alert(type+'に取消可能な記録がありません');return}const b=state.bonuses.find(x=>x.bonusId===target.bonusId);if(!b||b.completed||b.pendingReview||correctedEvents(stage23SessionRows(active)).some(e=>e.type==='BONUS_REVIEW_CONFIRMED'&&e.bonusId===target.bonusId)){alert('消化済み・保留確認済み・保留中または依存関係のあるボーナスは、この操作では取消できません');return}if(!confirm(type+'の直近の有効な当選記録を取り消しますか？'))return;await run([{type:'EVENT_CANCELLED',targetEventId:target.eventId}])}
 $('bbMinus').onclick=()=>subtractBonus('BB');$('rbMinus').onclick=()=>subtractBonus('RB');
 $('grapeMinus').onclick=()=>subtractFruit('GRAPE_COUNTED','ぶどう');$('cherryMinus').onclick=()=>subtractFruit('CHERRY_COUNTED','チェリー');
 $('quickComplete').onclick=()=>{const s=project?.get(active);if(!s||s.status!=='ACTIVE')return;const b=s.bonuses.slice().reverse().find(x=>!x.completed&&!x.pendingReview);if(!b){alert('消化完了できるボーナスはありません');return}if(confirm(b.bonusType+'を消化完了し、現在Gを0にしますか？'))run([{type:'BONUS_COMPLETED',bonusId:b.bonusId,completedSegmentId:s.segment}])};
@@ -3405,7 +3661,7 @@ $('snapshotBtn').onclick=()=>{try{
   run([{type:'HALL_SNAPSHOT_RECORDED',totalG,currentG,bb,rb,observedAt:new Date().toISOString(),segmentId:project.get(active).segment}]);
 }catch(err){alert(err.message)}};
 $('pauseBtn').onclick=()=>run([{type:'SESSION_PAUSED'}]);$('resumeBtn').onclick=()=>{const s=project.get(active);if(!s)return;if(s.status==='ACTIVE'){alert('実戦中です。再開する必要はありません。');return}const message=s.status==='CLOSED_CONFIRMED'||s.status==='CLOSED_PENDING'?'終了済みの実戦を再開しますか？\n終了した記録は残り、新しい遊技区間を追加します。':'中断した実戦を新しい区間で再開しますか？';if(!confirm(message))return;run([{type:'SESSION_RESUMED'},{type:'SEGMENT_STARTED',segmentId:UID()}])};$('closeBtn').onclick=()=>{const s=project.get(active),pendingReview=s.bonuses.some(b=>!b.completed||b.pendingReview);if(!confirm(pendingReview?'未消化・保留ボーナスがあります。未確定付きで終了しますか？':'実戦を終了しますか？'))return;run([{type:pendingReview?'SESSION_CLOSED_PENDING':'SESSION_CLOSED_CONFIRMED'}])};
-$('undoBtn').onclick=()=>{const ev=view.filter(e=>e.sessionId===active);const cancelled=new Set();for(const e of ev){if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId)}const last=correctedEvents(ev).at(-1);if(!last||!['GRAPE_COUNTED','CHERRY_COUNTED','GAMES_RECORDED','BONUS_AWARDED'].includes(last.type)){alert('直近の有効操作はUndo対象外です。過去の入力を飛び越えて取り消すことはできません。');return}if(last.type==='BONUS_AWARDED'&&(project.get(active).bonuses.find(b=>b.bonusId===last.bonusId)?.completed||correctedEvents(ev).some(x=>x.type==='BONUS_REVIEW_CONFIRMED'&&x.bonusId===last.bonusId))){alert('消化完了・保留確認と依存するため、直接取消できません');return}if(confirm(`${nice(last)} を取消しますか？`))run([{type:'EVENT_CANCELLED',targetEventId:last.eventId}])};
+$('undoBtn').onclick=()=>{const ev=stage23SessionRows(active);const cancelled=new Set();for(const e of ev){if(e.type==='EVENT_CANCELLED')cancelled.add(e.targetEventId);if(e.type==='EVENT_RESTORED')cancelled.delete(e.targetEventId)}const last=correctedEvents(ev).at(-1);if(!last||!['GRAPE_COUNTED','CHERRY_COUNTED','GAMES_RECORDED','BONUS_AWARDED'].includes(last.type)){alert('直近の有効操作はUndo対象外です。過去の入力を飛び越えて取り消すことはできません。');return}if(last.type==='BONUS_AWARDED'&&(project.get(active).bonuses.find(b=>b.bonusId===last.bonusId)?.completed||correctedEvents(ev).some(x=>x.type==='BONUS_REVIEW_CONFIRMED'&&x.bonusId===last.bonusId))){alert('消化完了・保留確認と依存するため、直接取消できません');return}if(confirm(`${nice(last)} を取消しますか？`))run([{type:'EVENT_CANCELLED',targetEventId:last.eventId}])};
 let preseatLatest=null;
 function preseatRead(){
  const raw=id=>$(id).value.trim();
@@ -3459,7 +3715,7 @@ async function backupSnapshot(){
 }
 function backupStats(events){return {eventCount:events.length,sessionCount:events.filter(e=>e.type==='SESSION_CREATED').length}}
 async function renderBackupOverview(){try{const data=await backupSnapshot(),stat=backupStats(data.events);$('backupOverview').textContent=`書き出し対象：イベント${stat.eventCount}件／実戦${stat.sessionCount}件／チェックポイント${data.checkpoints.length}件。保存後はJSONファイルを確認してください。`}catch(e){$('backupOverview').textContent='保存内容を取得できません：'+e.message}}
-$('emergencyExportBtn').onclick=async()=>{const button=$('emergencyExportBtn'),status=$('emergencyExportStatus');if(!pending.length){status.textContent='現在、退避対象の未保存操作はありません。';syncEmergencyExport();return}button.disabled=true;try{if(!window.JuglogEmergencyRecovery)throw Error('緊急退避用モジュールを読み込めませんでした');const queue=pending.map(q=>({operationId:q.operationId,prepared:q.prepared,acceptanceAnchor:q.anchor}));const json=await window.JuglogEmergencyRecovery.exportPending(queue,{appVersion:'v46.9',dbIdentifier:DB});const stamp=new Date().toISOString().replace(/[:.]/g,'-');const filename='juglog-unsaved-emergency-'+stamp+'.json';const blob=new Blob([json],{type:'application/json'});const url=URL.createObjectURL(blob);try{const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove()}finally{setTimeout(()=>URL.revokeObjectURL(url),30000)}status.textContent='未保存 '+queue.length+'操作の退避ファイル書き出しを開始：'+filename+'。ファイルへの保存完了を確認してください。退避操作はDBへの保存ではなく、キューも削除していません。'}catch(e){status.textContent='緊急退避JSONを生成できませんでした：'+(e?.message||String(e));showAlert('緊急退避に失敗しました。画面を閉じずに対処してください。','danger')}finally{syncEmergencyExport()}};
+$('emergencyExportBtn').onclick=async()=>{const button=$('emergencyExportBtn'),status=$('emergencyExportStatus');if(!stage23EmergencyQueue().length){status.textContent='現在、照合可能な退避対象の操作はありません。';syncEmergencyExport();return}button.disabled=true;try{if(!window.JuglogEmergencyRecovery)throw Error('緊急退避用モジュールを読み込めませんでした');const queue=stage23EmergencyQueue();const json=await window.JuglogEmergencyRecovery.exportPending(queue,{appVersion:'v46.9',dbIdentifier:DB});const stamp=new Date().toISOString().replace(/[:.]/g,'-');const filename='juglog-unsaved-emergency-'+stamp+'.json';const blob=new Blob([json],{type:'application/json'});const url=URL.createObjectURL(blob);try{const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove()}finally{setTimeout(()=>URL.revokeObjectURL(url),30000)}status.textContent='未保存 '+queue.length+'操作の退避ファイル書き出しを開始：'+filename+'。ファイルへの保存完了を確認してください。退避操作はDBへの保存ではなく、キューも削除していません。'}catch(e){status.textContent='緊急退避JSONを生成できませんでした：'+(e?.message||String(e));showAlert('緊急退避に失敗しました。画面を閉じずに対処してください。','danger')}finally{syncEmergencyExport()}};
 $('exportBtn').onclick=async()=>{const btn=$('exportBtn');if(pending.length||busy||readCheckpointPending()){$('exportResult').textContent='未保存または処理中の操作があるため、通常バックアップを開始しません。保存を再試行するか、未保存操作の緊急退避JSONを利用してください。';return}btn.disabled=true;try{if(pending.length||busy||readCheckpointPending())throw Error('未確定チェックポイントがあります。通常バックアップを中止しました');const {events,checkpoints}=await backupSnapshot();const now=new Date(),obj={manifest:{backupFormatVersion:2,schemaVersion:1,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');const filename=backupName(now);a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('exportResult').textContent=`書き出し開始：${filename}（イベント${events.length}件・チェックポイント${checkpoints.length}件）。保存完了はファイルアプリで確認してください。`;}catch(e){$('exportResult').textContent='書き出し失敗：'+e.message}finally{btn.disabled=false}};
 // Stage 9: Backups are untrusted input. This list mirrors event types handled by
 // nice()/replay() and the finance/card/preseat modules in this release.
@@ -3565,7 +3821,7 @@ $('restoreBtn').onclick=async()=>{
  busy=true;render();
  let t;
  try{
-  t=db.transaction(['events','metadata'],'readwrite');
+  t=db.transaction(['events','metadata','sessions','projections'],'readwrite');
   const es=t.objectStore('events'),ms=t.objectStore('metadata');
   const current=(await req(ms.get('lease')))?.value;
   if(current?.ownerId!==clientId||current.epoch!==epoch||current.expiresAt<Date.now())throw Error('入力権限が失効しました');
@@ -3576,12 +3832,13 @@ $('restoreBtn').onclick=async()=>{
    if(!Array.isArray(priorCheckpointRecord.value))throw Error('既存チェックポイントの形式が不正です。復元・上書きを中止しました');
    if(priorCheckpointRecord.value.length!==0)throw Error('既存チェックポイントがあるため復元できません');
   }
+  stage23WriteDerived(t,restoreData.events,null);
   for(const e of restoreData.events)es.add(e);
   if(restoreData.checkpoints.length)ms.put({key:checkpointKey,value:restoreData.checkpoints});
   ms.put({key:'sequence',value:restoreData.events.length});
   await txPromise(t);
  }catch(err){
-  if(t?.readyState==='active')t.abort();
+  if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}
   // A rejected transaction promise can leave the durable result uncertain.
   // Never accept further writes until the database has been independently reloaded.
   p8RestoreRequiresVerification=true;

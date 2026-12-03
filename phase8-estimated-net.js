@@ -44,9 +44,8 @@ function build(snapshot){
  if(games!==s.personalG||bb!==s.bb||rb!==s.rb||grape!==s.grape||cherry!==s.cherry)return {ok:false,reason:'小役・ボーナスの記録と計算結果が一致しないため表示を停止しました。'};
  return {ok:true,machine:s.machine,games,net:Math.round(net),points,awards,bb,rb,grape,cherry,pending,assumptions:'通常時3枚掛け、ぶどう8枚、チェリー・BB・RBは機種別の暫定値、リプレイ平均1/7.298。未記録のベル・ピエロ等は未補正。ボーナス終了後の誤差も未反映。成立時点ではなく入力時点の曲線です。'};
 }
-function render(){
+function render(snap){
  const host=document.getElementById('p8-estimated-net');if(!host)return;
- let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot();}catch(_){}
  const result=build(snap);host.replaceChildren();
  const heading=document.createElement('h2');heading.className='section-title';heading.textContent='推定差枚の推移';host.append(heading);
  const addText=(value,cls)=>{const p=document.createElement('p');p.textContent=value;if(cls)p.className=cls;host.append(p);return p;};
@@ -114,6 +113,10 @@ if(typeof module!=='undefined'&&module.exports)module.exports={build,models:MODE
 if(typeof document==='undefined')return;
 const parent=document.getElementById('panel-graph');if(!parent)return;
 const area=document.createElement('section');area.id='p8-estimated-net';area.className='section-card';const old=parent.querySelector('.section-card');parent.insertBefore(area,old);
-let prev='';function update(){let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_){}const sig=JSON.stringify(snap);if(sig!==prev){prev=sig;render();}}
+let prev='';function update(){if(document.hidden||parent.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_){}const sig=JSON.stringify(snap);if(sig!==prev){render(snap);prev=sig;}}
+// Stage23: display-only polling; refresh when the graph becomes visible.
+if(typeof MutationObserver==='function')new MutationObserver(update).observe(parent,{attributes:true,attributeFilter:['hidden']});
+document.addEventListener('visibilitychange',update);
+document.getElementById('p31-frame')?.addEventListener('load',update);
 setInterval(update,1400);update();
 })(typeof window!=='undefined'?window:globalThis);

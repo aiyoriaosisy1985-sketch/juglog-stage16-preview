@@ -47,6 +47,10 @@ function render(snap){
  const details=document.createElement('details');details.className='stage12-timeline-details';const button=document.createElement('summary');button.textContent='当選位置の一覧';details.append(button);
  const list=document.createElement('ol');for(const a of result.awards){const item=document.createElement('li');item.textContent=a.type+' 当選時 '+(a.currentG===null?'G未設定':a.currentG+'G')+'（本人累計 '+a.games.toLocaleString('ja-JP')+'G付近）';list.append(item);}details.append(list);area.append(details);
 }
-let last='';function update(){let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_e){}const sign=JSON.stringify(snap??null);if(sign!==last){last=sign;render(snap);}}
+let last='';function update(){if(document.hidden||panel.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_e){}const sign=JSON.stringify(snap??null);if(sign!==last){render(snap);last=sign;}}
+// Stage23: display-only polling; refresh when the graph becomes visible.
+if(typeof MutationObserver==='function')new MutationObserver(update).observe(panel,{attributes:true,attributeFilter:['hidden']});
+document.addEventListener('visibilitychange',update);
+document.getElementById('p31-frame')?.addEventListener('load',update);
 setInterval(update,1400);update();
 })(typeof window!=='undefined'?window:globalThis);

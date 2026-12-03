@@ -211,7 +211,7 @@ html[data-theme="light"] #panel-play .stat-jump-total small,html[data-theme="lig
 <nav aria-label="下部メニュー" class="bottom" role="tablist"><button aria-controls="panel-play" aria-current="page" aria-label="実戦タブ" aria-selected="true" class="selected" data-target="play" id="tab-play" role="tab" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><rect height="14" rx="2" width="18" x="3" y="5"></rect><path d="M6 10h12M8 13h8M9 17h6"></path></svg>実戦</button><button aria-controls="panel-guess" aria-current="false" aria-label="推測タブ" aria-selected="false" data-target="guess" id="tab-guess" role="tab" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><path d="M4 19V12M10 19V7M16 19V4M22 19v-9"></path></svg>推測</button><button aria-controls="panel-graph" aria-current="false" aria-label="グラフタブ" aria-selected="false" data-target="graph" id="tab-graph" role="tab" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><path d="m3 19 6-7 5 3 7-10"></path><circle cx="3" cy="19" r="1"></circle><circle cx="9" cy="12" r="1"></circle><circle cx="14" cy="15" r="1"></circle><circle cx="21" cy="5" r="1"></circle></svg>グラフ</button><button aria-controls="panel-history" aria-current="false" aria-label="履歴タブ" aria-selected="false" data-target="history" id="tab-history" role="tab" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><rect height="18" rx="2" width="14" x="5" y="3"></rect><path d="M9 8h6M9 12h6M9 16h4"></path></svg>履歴</button><button aria-controls="panel-settings" aria-current="false" aria-label="設定タブ" aria-selected="false" data-target="settings" id="tab-settings" role="tab" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><path d="M10 2h4l.6 2.3 2 .8 2.1-1.2 2.8 2.9-1.2 2 .8 2 2.4.5v4l-2.4.6-.8 2 1.2 2-2.8 2.9-2.1-1.2-2 .8-.6 2.3h-4l-.6-2.3-2-.8-2 1.2-2.9-2.9 1.2-2-.8-2L1 14v-4l2.3-.5.8-2-1.2-2L5.8 3l2 1.2 2-.8z"></path><circle cx="12" cy="12" r="3.4"></circle></svg>設定</button></nav></div>
 <script>
 (() => {
- const viewKey='juglog_stage19_test_20261126_ui_tab_v1';
+ const viewKey='juglog_stage23_isolated_20261202_ui_tab_v1';
  const tabs=[...document.querySelectorAll('.bottom button[data-target]')];
  const panels=[...document.querySelectorAll('main.tab-panel')];
  function activate(name){
@@ -244,7 +244,7 @@ html[data-theme="light"] #panel-play .stat-jump-total small,html[data-theme="lig
  const checkbox=document.getElementById('p8-wake-lock-enabled');
  const status=document.getElementById('p8-wake-lock-status');
  if(!checkbox||!status)return;
- const key='juglog_stage19_test_20261126_wake_lock_enabled_v1';
+ const key='juglog_stage23_isolated_20261202_wake_lock_enabled_v1';
  const supported=!!(navigator.wakeLock&&typeof navigator.wakeLock.request==='function');
  let lock=null, requesting=false, generation=0;
  let enabled=false;
@@ -307,7 +307,7 @@ html[data-theme="light"] #panel-play .stat-jump-total small,html[data-theme="lig
 
 (function(){
 const root=document.documentElement, quick=document.getElementById('themeQuick');
-const themeKey='juglog_stage19_test_20261126_ui_theme_v1';
+const themeKey='juglog_stage23_isolated_20261202_ui_theme_v1';
 function setTheme(theme){const light=theme==='light';try{localStorage.setItem(themeKey,light?'light':'dark');}catch(_e){}root.dataset.theme=light?'light':'dark';quick.textContent=light?'☾':'☀';quick.setAttribute('aria-label',light?'ダークテーマに切替':'ライトテーマに切替');document.querySelector('meta[name="theme-color"]').content=light?'#edf3e9':'#00251b';document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===root.dataset.theme)));}
 quick.addEventListener('click',()=>setTheme(root.dataset.theme==='dark'?'light':'dark'));
 document.querySelectorAll('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.themeChoice)));
