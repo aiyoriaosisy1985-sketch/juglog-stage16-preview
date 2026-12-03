@@ -686,7 +686,7 @@ document.getElementById('p8-session-switch-btn')?.addEventListener('click',async
  else sessionStatusEl.textContent='実戦を切り替えられません。保存状態を確認してください。';
 });
 frame.addEventListener('load',populateSessionSelect);
-setInterval(populateSessionSelect,3000);
+setInterval(()=>{if(!document.hidden)populateSessionSelect();},3000);
 document.querySelectorAll('[data-p8-native-action]').forEach(btn=>btn.addEventListener('click',()=>setDirectStatus('この操作は現在の画面から利用できません。記録は変更していません。')));
 document.querySelectorAll('[data-p8-native-nav]').forEach(btn=>btn.addEventListener('click',()=>navigateD07F(btn.dataset.p8NativeNav==='historyRows'?'history':'play')));
 document.querySelectorAll('[data-p31]').forEach(button=>button.addEventListener('click',()=>{
@@ -1194,5 +1194,7 @@ function syncDataTabs(){
 }
 frame.addEventListener('load',()=>{lastViewSignature='';stage23LastViewApi=null;stage23LastViewRevision=null;stage23SessionOptionsSignature=null;populateSessionSelect();sync();syncDataTabs();});
 syncCompletion();
-setInterval(()=>{sync();syncDataTabs();updateDirectButtons();},1200);
+setInterval(()=>{if(!document.hidden){sync();syncDataTabs();updateDirectButtons();}},1200);
+// Stage23: resume visible presentation promptly without changing save or lease logic.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){populateSessionSelect();sync();syncDataTabs();updateDirectButtons();}});
 })();
