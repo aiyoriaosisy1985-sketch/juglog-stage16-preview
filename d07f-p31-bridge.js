@@ -399,7 +399,7 @@ window.__d07fConfirmRestore=request=>new Promise(resolve=>{
  const approve=document.getElementById('d07f-restore-approve');
  const cancel=document.getElementById('d07f-restore-cancel');
  if(!description||!approve||!cancel){resolve(false);return;}
- description.textContent=`検証済み「${request.filename}」のイベント ${request.eventCount} 件を${request.individual?"既存記録を保持して追加":"空のDBへ復元"}しますか？`;
+ description.textContent=request.individual?`「${request.filename}」の実戦記録を追加しますか？\n現在保存されている実戦記録は、そのまま残ります。`:`「${request.filename}」の全実戦記録を復元しますか？\n実戦記録がない場合のみ復元できます。`;
  const epoch=foregroundEpoch;
  let settled=false;
  function finish(approved){
@@ -473,7 +473,7 @@ async function withBackupApi(fn,{restore=false}={}){
 directBackupFile.addEventListener('change',()=>withBackupApi(async api=>{
  const file=directBackupFile.files?.[0];if(!file)return;
  const result=await api.validate(file);
- dataToolStatus.textContent=result.ok?`構造検証OK：${result.sessionCount}実戦／${result.eventCount}イベント。${result.individual?"個別実戦を追加します。":"復元は空のDB限定です。"}`: `検証失敗：${result.reason}`;
+ dataToolStatus.textContent=result.ok?`ファイルの確認完了：実戦${result.sessionCount}件／記録${result.eventCount}件。${result.individual?"現在の実戦記録を残したまま追加できます。":"実戦記録がない場合のみ復元できます。"}`: `検証失敗：${result.reason}`;
 }));
 directRestoreBtn.addEventListener('click',()=>withBackupApi(async api=>{
  const result=await api.restore();
