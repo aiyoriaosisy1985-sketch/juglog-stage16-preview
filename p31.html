@@ -2040,6 +2040,7 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
  stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates);
  additions.forEach(e=>store.add(e));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}throw e}}
+let stage23HistoryGeneration=0;
 function stage23SessionRows(sessionId){
  // Keep at most one derived session array. The authoritative full view remains
  // available for global safety, corrections, finance, audit and backup.
@@ -2067,14 +2068,14 @@ function stage23ResetSessionRows(){
 // Until all global consumers are separated, compare against the complete snapshot.
 async function stage23ReadSessionDetail(sessionId){
  if(typeof sessionId!=='string'||!sessionId||!project?.has(sessionId))throw Error('実戦を確認できません');
- const snapshot=view, expected=stage23SessionRows(sessionId), tail=snapshot.at(-1), sequence=tail?.commitSequence||0;
+ const snapshot=view, generation=stage23HistoryGeneration, expected=stage23SessionRows(sessionId), tail=snapshot.at(-1), sequence=tail?.commitSequence||0, snapshotLength=snapshot.length;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
  try{
   const [seq,count,last,rows]=await Promise.all([req(m.get('sequence')),req(store.count()),sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),req(store.index('sessionId').getAll(sessionId))]);
   await done;
   rows.sort((a,b)=>a.commitSequence-b.commitSequence);
-  if(view!==snapshot||(seq?.value||0)!==sequence||count!==snapshot.length||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>JSON.stringify(e)!==JSON.stringify(expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
+  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>JSON.stringify(e)!==JSON.stringify(expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
   return rows;
  }catch(e){try{t.abort()}catch(_){}throw e;}
 }
@@ -2082,12 +2083,12 @@ async function stage23ReadSessionDetail(sessionId){
 async function stage23SelectSession(id){
  const rejected=()=>Object.freeze({status:'rejected'});
  if(typeof id!=='string'||!project?.has(id)||busy||pending.length||document.hidden||p8JournalRead())return rejected();
- const before=active,snapshot=view,projectBefore=project;
+ const before=active,snapshot=view,projectBefore=project,generation=stage23HistoryGeneration;
  busy=true;
  try{
   render();
   await stage23ReadSessionDetail(id);
-  if(active!==before||view!==snapshot||project!==projectBefore||!project.has(id)||pending.length||document.hidden||p8JournalRead())return rejected();
+  if(active!==before||view!==snapshot||generation!==stage23HistoryGeneration||project!==projectBefore||!project.has(id)||pending.length||document.hidden||p8JournalRead())return rejected();
   active=id;
   try{restoreV45Ui();render();}catch(e){active=before;try{restoreV45Ui();render()}catch(_){}return rejected();}
   return Object.freeze({status:'selected'});
@@ -2160,13 +2161,13 @@ function stage23VerifiedList(rows,states,summaries,projections){
  return {valid,items:Array.from(states.values(),s=>stage23ListRow(valid?pm.get(s.id).state:s))};
 }
 async function stage23LoadVerifiedList(){
- const source=project,rows=view;
+ const source=project,rows=view,generation=stage23HistoryGeneration;
  try{
   const t=db.transaction(['sessions','projections'],'readonly'),done=txPromise(t);done.catch(()=>{});
   const [summaries,projections]=await Promise.all([req(t.objectStore('sessions').getAll()),req(t.objectStore('projections').getAll())]);await done;
   const result=stage23VerifiedList(rows,source,summaries,projections);
-  if(project===source&&view===rows){stage23ListSource=source;stage23ListRows=result.items;}
- }catch(_e){if(project===source&&view===rows){stage23ListSource=source;stage23ListRows=Array.from(source.values(),stage23ListRow);}}
+  if(project===source&&view===rows&&generation===stage23HistoryGeneration){stage23ListSource=source;stage23ListRows=result.items;}
+ }catch(_e){if(project===source&&view===rows&&generation===stage23HistoryGeneration){stage23ListSource=source;stage23ListRows=Array.from(source.values(),stage23ListRow);}}
 }
 function stage23ListForDisplay(){
  if(stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
@@ -2464,12 +2465,13 @@ async function stage23RefreshAfterAppend(prepared,operationId){
     oldRows.some((x,i)=>JSON.stringify(x)!==JSON.stringify(rows[i])))return false;
  const next=stage23ApplyNormalDelta(project.get(e.sessionId),e,oldRows)??replay(rows).get(e.sessionId);
  if(!next||!project.has(e.sessionId))return false;
- // Replace references (history cache invalidation depends on view identity).
- const nextView=view.concat(e);stage23AdvanceSessionRows(view,nextView,e);view=nextView;project=new Map(project);project.set(e.sessionId,next);
+ // Append only after durable readback. Explicit generations invalidate view caches.
+ const nextProject=new Map(project);nextProject.set(e.sessionId,next);
+ stage23AdvanceSessionRows(view,view,e);view.push(e);stage23HistoryGeneration++;project=nextProject;
  return true;
 }
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){view=await allEvents();stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){view=await allEvents();stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 /* v45 UI-only preferences. Never write preference changes into IndexedDB event records. */
@@ -2831,7 +2833,7 @@ $('intervalCompareBtn').addEventListener('click',renderIntervalCompare);
 // object, selected session and the relevant UI preferences have not changed.
 // Every render still updates live counters, writer/lease/busy status and controls.
 // A fresh refresh() replaces view, so data modifications always invalidate this cache.
-let stage17HeavyView=null,stage17HeavyActive=null,stage17GuessKey=null,stage17CardKey=null;
+let stage17HeavyView=null,stage17HeavyGeneration=-1,stage17HeavyActive=null,stage17GuessKey=null,stage17CardKey=null;
 // The explicitly hidden engine iframe supplies the public ledger API, not these DOM panels.
 // Keep standalone P31 rendering and all ledger read/write APIs unchanged.
 function stage23LedgerDomNeeded(){
@@ -2839,7 +2841,7 @@ function stage23LedgerDomNeeded(){
 }
 let stage23LedgerDomRendered=false;
 function stage17RenderHeavy(s){
- const changed=stage17HeavyView!==view||stage17HeavyActive!==active;
+ const changed=stage17HeavyView!==view||stage17HeavyGeneration!==stage23HistoryGeneration||stage17HeavyActive!==active;
  const guessKey=$('guessScope').value+'\u0000'+$('guessMode').value;
  const cardKey=$('cardLabel').value;
  if(changed||stage17GuessKey!==guessKey)renderGuess(s);
@@ -2861,7 +2863,7 @@ function stage17RenderHeavy(s){
  stage23LedgerDomRendered=true;
  }else stage23LedgerDomRendered=false;
  // Set the cache only after all rendering completes successfully.
- stage17HeavyView=view;stage17HeavyActive=active;stage17GuessKey=guessKey;stage17CardKey=cardKey;
+ stage17HeavyView=view;stage17HeavyGeneration=stage23HistoryGeneration;stage17HeavyActive=active;stage17GuessKey=guessKey;stage17CardKey=cardKey;
 }
 // Stage17 Candidate5: allow the Play screen to paint and enable input before
 // rendering heavy summaries that are not required for the first count.
@@ -3144,8 +3146,8 @@ window.__p8ReconcileApi=Object.freeze({
 let stage23ViewRevisionState=null;
 function stage23ViewRevision(){
  const previous=stage23ViewRevisionState;
- if(!previous||previous.view!==view||previous.project!==project||previous.active!==active){
-  stage23ViewRevisionState={view,project,active,token:Object.freeze({})};
+ if(!previous||previous.view!==view||previous.generation!==stage23HistoryGeneration||previous.project!==project||previous.active!==active){
+  stage23ViewRevisionState={view,generation:stage23HistoryGeneration,project,active,token:Object.freeze({})};
  }
  return stage23ViewRevisionState.token;
 }
