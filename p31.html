@@ -2109,6 +2109,7 @@ function correctedEvents(ev){let cancelled=new Set();for(const e of ev){if(e.typ
 function replay(ev){const all=correctedEvents(ev);let sessions=new Map();const bonusIndexes=new Map();for(const e of all){let s=sessions.get(e.sessionId);if(e.type==='SESSION_CREATED'){s={id:e.sessionId,store:e.store,machine:e.machine,number:e.number,date:e.date,measuredG:0,hasUnmeasuredG:false,status:'ACTIVE',segment:e.segmentId,segments:1,g:0,current:null,hallTotalLive:null,grape:0,cherry:0,bonuses:[],snapshots:[],nonOverlapCherry:undefined,nonOverlapCherryVerified:false};sessions.set(e.sessionId,s);bonusIndexes.set(e.sessionId,new Map());continue}if(!s)continue;switch(e.type){case 'SEGMENT_STARTED':s.segment=e.segmentId;s.segments++;break;case 'CURRENT_G_BASELINE':s.current=e.currentG;break;case 'GAMES_RECORDED':s.g+=e.delta;if(s.hallTotalLive!==null)s.hallTotalLive+=e.delta;if(e.measuredBoth===true)s.measuredG+=e.delta;else s.hasUnmeasuredG=true;if(s.current!==null)s.current+=e.delta;break;case 'GRAPE_COUNTED':s.grape++;break;case 'CHERRY_COUNTED':s.cherry++;break;case 'NON_OVERLAP_CHERRY_VERIFIED':break;case 'HALL_SNAPSHOT_RECORDED':s.snapshots.push(e);if(Number.isSafeInteger(e.totalG)&&e.totalG>=0){const zeroStart=e.totalG===0&&e.currentG===0&&e.bb===0&&e.rb===0;s.hallTotalLive=zeroStart?s.g:e.totalG;}if(e.currentG!==null)s.current=e.currentG;break;case 'BONUS_AWARDED':{const b={...e,completed:false};s.bonuses.push(b);const idx=bonusIndexes.get(e.sessionId);if(!idx.has(e.bonusId))idx.set(e.bonusId,b);break}case 'BONUS_REVIEW_CONFIRMED':{const b=bonusIndexes.get(e.sessionId)?.get(e.bonusId);if(b&&b.pendingReview)b.pendingReview=false;break}case 'BONUS_COMPLETED':{let b=bonusIndexes.get(e.sessionId)?.get(e.bonusId);if(b)b.completed=true;s.current=0;break}case 'SESSION_PAUSED':s.status='PAUSED';break;case 'SESSION_RESUMED':s.status='ACTIVE';break;case 'SESSION_CLOSED_PENDING':s.status='CLOSED_PENDING';break;case 'SESSION_CLOSED_CONFIRMED':s.status='CLOSED_CONFIRMED';break;}}
  // Verification is valid only for the exact set of effective source events.
  // A correction or a new count/bonus event invalidates it even when totals coincide.
+ if(!all.some(e=>e.type==='NON_OVERLAP_CHERRY_VERIFIED'))return sessions;
  const relevantTypes=new Set(['GAMES_RECORDED','GRAPE_COUNTED','CHERRY_COUNTED','BONUS_AWARDED','BONUS_REVIEW_CONFIRMED','BONUS_COMPLETED']);
  const effectiveBySession=new Map();
  for(const e of all){if(!effectiveBySession.has(e.sessionId))effectiveBySession.set(e.sessionId,[]);effectiveBySession.get(e.sessionId).push(e)}
@@ -3388,11 +3389,12 @@ function validateStage14Writes(committed,incoming,persistedSessionsSnapshot){
    (e.type==='GAMES_RECORDED'&&e.stage14ExpectedCurrent!==undefined));
  if(!needsStage14)return;
  const existing=persistedSessionsSnapshot??replay(committed);
- const effective=correctedEvents(committed);
+ let effective=null;
+ const effectiveHistory=()=>effective??(effective=correctedEvents(committed));
  for(const e of incoming){
   if(e.type==='EVENT_CANCELLED'&&e.stage14CurrentExpected!==undefined){
    const state=existing.get(e.sessionId);
-   const selected=stage14CorrectableGameTail(effective,e.sessionId,e.stage14CorrectionAmount);
+   const selected=stage14CorrectableGameTail(effectiveHistory(),e.sessionId,e.stage14CorrectionAmount);
    if(!state||state.current!==e.stage14CurrentExpected||selected.game?.eventId!==e.targetEventId)
      throw Error('訂正対象が変更されました');
   }
@@ -3407,7 +3409,7 @@ function validateStage14Writes(committed,incoming,persistedSessionsSnapshot){
   }
   if(state.current!==e.stage14ExpectedCurrent)throw Error('現在Gが変更されました。画面を更新してください');
   if(e.stage14CorrectionOf){
-   const selected=stage14CorrectableGameTail(effective,e.sessionId,e.stage14CorrectionAmount);
+   const selected=stage14CorrectableGameTail(effectiveHistory(),e.sessionId,e.stage14CorrectionAmount);
    const target=selected.game?.eventId===e.stage14CorrectionOf?selected.game:null;
    const cancel=incoming.find(x=>x.type==='EVENT_CANCELLED'&&x.targetEventId===e.stage14CorrectionOf);
    if(!target||target.type!=='GAMES_RECORDED'||!cancel||e.measuredBoth!==target.measuredBoth||
