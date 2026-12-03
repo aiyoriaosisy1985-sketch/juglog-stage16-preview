@@ -489,9 +489,9 @@ document.querySelectorAll('[data-p8-tool]').forEach(button=>button.addEventListe
  if(button.dataset.p8Tool==='auditSummary'){
   showNativeAudit();
  }else if(button.dataset.p8Tool==='exportSessionBtn'){
-  withBackupApi(async api=>{if(typeof api.exportSession!=='function')throw Error('個別バックアップ機能を読み込めません。再読み込みしてください');dataToolStatus.textContent=await api.exportSession();});
+  withBackupApi(async api=>{if(typeof api.exportSession!=='function')throw Error('個別バックアップ機能を読み込めません。再読み込みしてください');dataToolStatus.textContent=await api.exportSession(document.getElementById('p8-backup-compressed')?.checked===true);});
  }else if(button.dataset.p8Tool==='exportBtn'){
-  withBackupApi(async api=>{dataToolStatus.textContent=await api.export();});
+  withBackupApi(async api=>{dataToolStatus.textContent=await api.export(document.getElementById('p8-backup-compressed')?.checked===true);});
  }else if(button.dataset.p8Tool==='importFile'){
   directBackupFile.click();
  }else if(button.dataset.p8Tool==='restoreBtn'){
