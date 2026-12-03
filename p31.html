@@ -1755,7 +1755,7 @@ modules.presentation=(function(){const module={exports:{}};
 'use strict';
 // Read-only UI policy; it MUST NOT modify pending, writer, lease or IndexedDB.
 const TEXT={
- '保存済み':{heading:'DBへの保存を確認しました',detail:'同じ操作を再登録しないでください。画面を再読み込みして記録を確認してください。',tone:'info'},
+ '保存済み':{heading:'記録の保存を確認しました',detail:'同じ操作を再登録しないでください。画面を再読み込みして記録を確認してください。',tone:'info'},
  '未保存':{heading:'DBに該当する操作がありません',detail:'元の未保存操作を保持してください。入力権限と保存状態を再確認するまで新しい操作を行わないでください。',tone:'danger'},
  '内容衝突':{heading:'記録の内容が一致しません',detail:'自動再試行を中止してください。緊急退避JSONを保管し、記録を照合してください。',tone:'danger'},
  '判定不能':{heading:'保存状態を確認できません',detail:'再登録せず、記録の再確認を行ってください。',tone:'danger'}
@@ -2263,10 +2263,10 @@ function stage23EffectiveMatch(displayed,prepared,all,effectiveIds){
 }
 function stage23SavedViewMatches(result,operationId,prepared){return !!result&&result.state==='保存済み'&&result.operationId===operationId&&result.projection==='effective-in-memory-view'&&result.expectedCount===prepared.length&&result.viewCount===prepared.length;}
 function publishOperationResult(status, operationId=null){window.dispatchEvent(new CustomEvent('juglog:p31:operation-result-v1',{detail:Object.freeze({status,operationId,pending:pending.length})}));}
-async function run(items, resultObserver=null){const report=(status,operationId=null)=>{if(typeof resultObserver==='function')resultObserver(status,operationId);publishOperationResult(status,operationId);};if(busy){report('rejected');return false;}busy=true;let ready=false;try{ready=await prepareLeaseForWrite()}catch(e){leaseReason='入力権限の再確認に失敗しました';writer=false;epoch=null;}if(!ready||!writer||document.hidden){busy=false;showAlert('入力権限を安全に再取得できませんでした。操作は保存していません。画面を再確認してください。','danger');render();report('rejected');return false}if(pending.length){busy=false;showAlert('未保存の操作があります。保存完了まで新規操作を停止しています。','danger');render();report('rejected');return false}if(p8JournalRead()) {showAlert('未照合の操作記録があります。照合が完了するまで新規操作を停止します。','danger');busy=false;render();report('rejected');return false;}busy=true;const operationId=UID();const prepared=items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let anchor;try{anchor=await captureAcceptanceAnchor(operationId,prepared)}catch(err){busy=false;showAlert('入力受付前の保存位置確認に失敗したため、この操作は受け付けませんでした：'+(err?.message||String(err)),'danger');render();report('rejected',operationId);return false}try{p8JournalWrite(operationId,prepared,'accepted-before-append',anchor)}catch(e){busy=false;showAlert('操作IDの安全な保存に失敗しました。操作は受け付けません。','danger');render();report('rejected',operationId);return false;}window.__p8LastAcceptedAttempt=Object.freeze({operationId,prepared:prepared.map(e=>Object.freeze({...e}))});const q={items,prepared,operationId,since:Date.now(),anchor};pending.push(q);render();try{await append(items,q.operationId,q.prepared,q.anchor);if(!p8JournalMark(operationId,'committed-awaiting-reconciliation')){updateQueue();notifyInApp('DB保存後の受付記録更新に失敗しました。再登録せず保存記録を照合してください。','danger');report('saved-journal-stage-failed',operationId);return false;}updateQueue();try{await refresh(q.prepared,q.operationId)}catch(e){writer=false;epoch=null;leaseReason='保存後の記録再読込に失敗しました。再確認まで入力できません';notifyInApp('DB保存済みですが画面更新に失敗しました。再登録せず画面を再読込してください。','danger');showAlert('保存完了後、画面の再読込に失敗しました。記録の再追加はせず、再読み込みして保存内容を確認してください。'+e.message,'danger');report('saved-refresh-failed',operationId);return false}const check=await window.__p8ReconcileApi.inspectLast();
+async function run(items, resultObserver=null){const report=(status,operationId=null)=>{if(typeof resultObserver==='function')resultObserver(status,operationId);publishOperationResult(status,operationId);};if(busy){report('rejected');return false;}busy=true;let ready=false;try{ready=await prepareLeaseForWrite()}catch(e){leaseReason='入力権限の再確認に失敗しました';writer=false;epoch=null;}if(!ready||!writer||document.hidden){busy=false;showAlert('入力権限を安全に再取得できませんでした。操作は保存していません。画面を再確認してください。','danger');render();report('rejected');return false}if(pending.length){busy=false;showAlert('未保存の操作があります。保存完了まで新規操作を停止しています。','danger');render();report('rejected');return false}if(p8JournalRead()) {showAlert('未照合の操作記録があります。照合が完了するまで新規操作を停止します。','danger');busy=false;render();report('rejected');return false;}busy=true;const operationId=UID();const prepared=items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let anchor;try{anchor=await captureAcceptanceAnchor(operationId,prepared)}catch(err){busy=false;showAlert('入力受付前の保存位置確認に失敗したため、この操作は受け付けませんでした：'+(err?.message||String(err)),'danger');render();report('rejected',operationId);return false}try{p8JournalWrite(operationId,prepared,'accepted-before-append',anchor)}catch(e){busy=false;showAlert('操作IDの安全な保存に失敗しました。操作は受け付けません。','danger');render();report('rejected',operationId);return false;}window.__p8LastAcceptedAttempt=Object.freeze({operationId,prepared:prepared.map(e=>Object.freeze({...e}))});const q={items,prepared,operationId,since:Date.now(),anchor};pending.push(q);render();try{await append(items,q.operationId,q.prepared,q.anchor);if(!p8JournalMark(operationId,'committed-awaiting-reconciliation')){updateQueue();notifyInApp('DB保存後の受付記録更新に失敗しました。再登録せず保存記録を照合してください。','danger');report('saved-journal-stage-failed',operationId);return false;}updateQueue();try{await refresh(q.prepared,q.operationId)}catch(e){writer=false;epoch=null;leaseReason='保存後の記録再読込に失敗しました。再確認まで入力できません';notifyInApp('記録は保存済みですが画面更新に失敗しました。再登録せず画面を再読込してください。','danger');showAlert('保存完了後、画面の再読込に失敗しました。記録の再追加はせず、再読み込みして保存内容を確認してください。'+e.message,'danger');report('saved-refresh-failed',operationId);return false}const check=await window.__p8ReconcileApi.inspectLast();
  if(!stage23SavedViewMatches(check,operationId,prepared)||!writer||document.hidden||JSON.stringify(p8JournalRead()?.anchor)!==JSON.stringify(anchor)||JSON.stringify(p8JournalRead()?.prepared)!==JSON.stringify(prepared))throw Error('保存後の有効履歴を照合できません');
  if(!p8JournalFinishSuccess(operationId)){
- notifyInApp('DB保存後の照合記録を整理できません。重複入力せず照合してください。','danger');
+ notifyInApp('保存後の確認記録を整理できません。重複入力せず照合してください。','danger');
  report('unknown',operationId);
  return false;
  }
@@ -2286,7 +2286,7 @@ async function retryQueue(){
     return false;
    }
    try{
-    if(journal.stage!=='accepted-before-append'){const check=await window.__p8ReconcileApi.inspectLast();if(check.state!=='保存済み'||check.operationId!==q.operationId)throw Error('確定記録とDBが一致しません');}
+    if(journal.stage!=='accepted-before-append'){const check=await window.__p8ReconcileApi.inspectLast();if(check.state!=='保存済み'||check.operationId!==q.operationId)throw Error('確定した記録と保存内容が一致しません');}
     await append(q.items,q.operationId,q.prepared,journal.anchor,journal.stage!=='accepted-before-append'); // Same operationId; duplicate-safe in IndexedDB.
     await refresh();
     const result=await window.__p8ReconcileApi.inspectLast();
@@ -2378,7 +2378,7 @@ async function saveCheckpoint(){
  const note=$('checkpointNote').value.trim().slice(0,100);
  const expectedSequence=view.at(-1)?.commitSequence||0;
  const snapshot={id:UID(),sessionId:active,savedAt:new Date().toISOString(),commitSequence:expectedSequence,note,g:s.g,current:s.current??null,bb:s.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length,rb:s.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length,grape:s.grape,cherry:s.cherry};
- try{persistCheckpointPending(snapshot)}catch(e){$('checkpointStatus').textContent='端末への保留記録に失敗したためDB保存を開始しません：'+e.message;render();return;}
+ try{persistCheckpointPending(snapshot)}catch(e){$('checkpointStatus').textContent='端末への保留記録に失敗したため記録の保存を開始しません：'+e.message;render();return;}
  // Checkpoints share the same in-page write fence as events and backups.
  // This flag is intentionally held through the post-commit verification read.
  busy=true;render();
@@ -2407,7 +2407,7 @@ async function saveCheckpoint(){
   if(committed){
    // The write succeeded: never invite a second checkpoint when refresh failed.
    writer=false;epoch=null;leaseReason='チェックポイント保存後の記録再読込に失敗しました。再確認まで入力できません';
-   $('checkpointStatus').textContent='DB保存済みですが確認表示に失敗しました。新しいチェックポイントを追加せず、再読込して記録を確認してください：'+(e?.message||String(e));
+   $('checkpointStatus').textContent='記録は保存済みですが確認表示に失敗しました。新しいチェックポイントを追加せず、再読込して記録を確認してください：'+(e?.message||String(e));
    notifyInApp('チェックポイントは保存済みです。表示の再読込失敗により入力を停止しました。','danger');
   }else{
    $('checkpointStatus').textContent='保存結果が未確定です。保留記録を維持しています。照合ボタンを使用してください：'+(e?.message||String(e));
@@ -3813,7 +3813,7 @@ async function p8ValidateBackupFile(f){
   const data=JSON.parse(await f.text()),individual=data?.manifest?.backupFormatVersion===3,prepared=individual?stage23PrepareIndividual(data):null,events=prepared?prepared.events:validateBackup(data),stats=backupStats(events);
   if(events.length===0)throw Error('実戦イベントのないJSONは復元対象外です');
   validatedImport={events,checkpoints:prepared?prepared.checkpoints:data.manifest.backupFormatVersion===2?validateBackupCheckpoints(data.checkpoints,events):[],filename:f.name,individual,source:individual?data:null};
-  $('importResult').textContent=`構造検証OK：イベント${events.length}件・チェックポイント${validatedImport.checkpoints.length}件。${individual?'個別実戦を追加します。':'復元は空のDB限定です。'}`;
+  $('importResult').textContent=`構造検証OK：イベント${events.length}件・チェックポイント${validatedImport.checkpoints.length}件。${individual?'個別実戦を追加します。':'実戦記録がない場合のみ復元できます。'}`;
   $('importPreview').textContent=`ファイル：${f.name}／実戦${stats.sessionCount}件／イベント${stats.eventCount}件／チェックポイント${validatedImport.checkpoints.length}件／作成日時：${data.manifest.exportedAt||'記載なし'}。現在のデータは変更していません。`;
   $('restoreBtn').disabled=false;
   return Object.freeze({ok:true,filename:f.name,eventCount:events.length,sessionCount:stats.sessionCount,checkpointCount:validatedImport.checkpoints.length,individual});
@@ -3827,7 +3827,7 @@ $('restoreBtn').onclick=async()=>{
  $('importResult').textContent='復元は開始していません。';
  if(!validatedImport||!writer||busy||pending.length||readCheckpointPending()||document.hidden){alert('入力権限・未保存操作・画面状態を確認してください');return}
  let existing;
- try{existing=await allEvents()}catch(err){$('importResult').textContent='復元前のDB確認に失敗しました（復元は開始していません）：'+err.message;return}
+ try{existing=await allEvents()}catch(err){$('importResult').textContent='復元前の保存記録の確認に失敗しました（復元は開始していません）：'+err.message;return}
  if(existing.length&&!validatedImport.individual){alert('実戦データが存在します。安全のため上書き・統合は行いません。');return}
  if(validatedImport.individual){const incoming=validatedImport.events[0].sessionId;if(existing.some(e=>e.sessionId===incoming)){ $('importResult').textContent='登録済み実戦のため追加を拒否しました。既存記録は変更していません。';return; }}
  // Confirmation is rendered by D07F, not by a hidden iframe.
@@ -3837,7 +3837,7 @@ $('restoreBtn').onclick=async()=>{
   if(window.parent!==window&&typeof window.parent.__d07fConfirmRestore==='function'){
    approved=await window.parent.__d07fConfirmRestore(request);
   }else if(window.parent===window){
-   approved=confirm(`検証済み「${request.filename}」の${request.eventCount}件を${request.individual?'既存記録を保持して追加':'空の実戦DBへ復元'}しますか？`);
+   approved=confirm(`検証済み「${request.filename}」の${request.eventCount}件を${request.individual?'既存記録を保持して追加':'実戦記録を復元'}しますか？`);
   }
  }catch(_error){approved=false}
  if(!approved)return;
@@ -3861,7 +3861,7 @@ $('restoreBtn').onclick=async()=>{
   }
   if(restoreData.individual){
    const [existingRows,last]=await Promise.all([req(es.getAll()),req(ms.get('sequence'))]);
-   if(existingRows.length!==count||(last?.value??0)!==count)throw Error('既存DB連番が不正です');
+   if(existingRows.length!==count||(last?.value??0)!==count)throw Error('保存済み記録の順序に不整合があります');
    const incoming=stage23PrepareIndividual(restoreData.source,count);
    const sid=incoming.events[0].sessionId;
    if(existingRows.some(e=>e.sessionId===sid))throw Error('登録済み実戦です');
@@ -3884,16 +3884,16 @@ $('restoreBtn').onclick=async()=>{
   // A rejected transaction promise can leave the durable result uncertain.
   // Never accept further writes until the database has been independently reloaded.
   p8RestoreRequiresVerification=true;
-  writer=false;epoch=null;leaseReason='復元トランザクションの結果を確認できません。再読み込み後にDBの記録を照合してください';
+  writer=false;epoch=null;leaseReason='復元結果を確認できません。再読み込み後に保存されている実戦記録を確認してください';
   validatedImport=null;$('restoreBtn').disabled=true;
-  $('importResult').textContent='復元処理の結果が確定できません。入力を停止しました。復元を繰り返さず、ページ再読み込み後にDBの記録を確認してください：'+err.message;
+  $('importResult').textContent='復元処理の結果が確定できません。入力を停止しました。復元を繰り返さず、ページ再読み込み後に保存されている実戦記録を確認してください：'+err.message;
   busy=false;try{render()}catch(_renderError){}
   return;
  }
  // Keep the write fence active until the committed DB state is loaded into the UI.
  // A successful IDB commit cannot be rolled back if UI refresh subsequently fails.
  validatedImport=null;$('restoreBtn').disabled=true;
- $('importResult').textContent='DBへの復元を確定しました。画面を再読込しています。';
+ $('importResult').textContent='実戦記録を保存しました。画面を更新しています。';
  try{
   await refresh();
   await renderBackupOverview();
@@ -3902,7 +3902,7 @@ $('restoreBtn').onclick=async()=>{
  }catch(err){
   p8RestoreRequiresVerification=true;
   writer=false;epoch=null;leaseReason='復元確定後の画面再読込に失敗しました。再起動後に記録を確認してください';
-  $('importResult').textContent='DBへの復元は確定済みですが、画面の再読込に失敗しました。入力を停止しました。再度「復元」を実行せず、ページを再読み込みして確認してください：'+err.message;
+  $('importResult').textContent='実戦記録は保存済みですが、画面の再読込に失敗しました。入力を停止しました。再度「復元」を実行せず、ページを再読み込みして確認してください：'+err.message;
   busy=false;
   try{render()}catch(_renderError){}
  }
@@ -3964,7 +3964,7 @@ $('p8RecoverBtn').addEventListener('click',async()=>{
  const button=$('p8RecoverBtn'),out=$('p8RecoverResult');
  const j=p8JournalRead();
  if(!j||j.invalid||pending.length>1||pending.some(q=>q.operationId!==j.operationId||JSON.stringify(q.prepared)!==JSON.stringify(j.prepared))){out.textContent='復旧可能な一致記録がありません。保存記録を消したり再送したりしないでください。';return;}
- if(!confirm('受付ジャーナルとDBを照合します。ページ再読み込み後でも、記録が完全で未保存が確定した場合に限り、同じ操作IDで再試行します。続けますか？'))return;
+ if(!confirm('未確認の操作と保存済み記録を照合します。ページ再読み込み後でも、記録が完全で未保存が確定した場合に限り、同じ操作IDで再試行します。続けますか？'))return;
  button.disabled=true;
  try{const r=await window.__p8ReconcileApi.recoverPendingExplicitly();out.textContent=r.ok?'復旧を照合できました。履歴を確認してください。':'安全に確定できないため復旧を停止しました（'+r.reason+'）。新規登録しないでください。';}
  catch(e){out.textContent='復旧処理でエラーが発生しました。キューを保持します：'+(e?.message||String(e));}
@@ -3987,7 +3987,7 @@ $('p8JournalReadonlyBtn').addEventListener('click',async()=>{
   state.textContent='DB照合：'+String(result.state||'判定不能')+' ／ 理由：'+String(result.reason||'不明')+' ／ メモリ表示：'+String(result.projection||'不明')+'（'+String(result.viewCount??'?')+'/'+String(result.expectedCount??'?')+'）';
   node.append(state);
   const caveat=document.createElement('p');
-  caveat.textContent='注意：受付ジャーナルには保存直前の位置情報が記録されます。ただし、DBに同一操作IDがないことだけでは未保存確定・再送許可・ロック解除の根拠にはなりません。復旧には位置情報と操作内容の照合が必要です。';
+  caveat.textContent='注意：受付ジャーナルには保存直前の位置情報が記録されます。ただし、保存済み記録に同じ操作がないことだけでは未保存確定・再送許可・ロック解除の根拠にはなりません。復旧には位置情報と操作内容の照合が必要です。';
   node.append(caveat);out.replaceChildren(node);
  }catch(_e){out.textContent='診断を完了できませんでした。状態の変更や再送は行っていません。';}
  finally{button.disabled=false;}
