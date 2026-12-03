@@ -3716,10 +3716,32 @@ async function backupSnapshot(){
 function backupStats(events){return {eventCount:events.length,sessionCount:events.filter(e=>e.type==='SESSION_CREATED').length}}
 async function renderBackupOverview(){try{const data=await backupSnapshot(),stat=backupStats(data.events);$('backupOverview').textContent=`書き出し対象：イベント${stat.eventCount}件／実戦${stat.sessionCount}件／チェックポイント${data.checkpoints.length}件。保存後はJSONファイルを確認してください。`}catch(e){$('backupOverview').textContent='保存内容を取得できません：'+e.message}}
 $('emergencyExportBtn').onclick=async()=>{const button=$('emergencyExportBtn'),status=$('emergencyExportStatus');if(!stage23EmergencyQueue().length){status.textContent='現在、照合可能な退避対象の操作はありません。';syncEmergencyExport();return}button.disabled=true;try{if(!window.JuglogEmergencyRecovery)throw Error('緊急退避用モジュールを読み込めませんでした');const queue=stage23EmergencyQueue();const json=await window.JuglogEmergencyRecovery.exportPending(queue,{appVersion:'v46.9',dbIdentifier:DB});const stamp=new Date().toISOString().replace(/[:.]/g,'-');const filename='juglog-unsaved-emergency-'+stamp+'.json';const blob=new Blob([json],{type:'application/json'});const url=URL.createObjectURL(blob);try{const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove()}finally{setTimeout(()=>URL.revokeObjectURL(url),30000)}status.textContent='未保存 '+queue.length+'操作の退避ファイル書き出しを開始：'+filename+'。ファイルへの保存完了を確認してください。退避操作はDBへの保存ではなく、キューも削除していません。'}catch(e){status.textContent='緊急退避JSONを生成できませんでした：'+(e?.message||String(e));showAlert('緊急退避に失敗しました。画面を閉じずに対処してください。','danger')}finally{syncEmergencyExport()}};
-$('exportBtn').onclick=async()=>{const btn=$('exportBtn');if(pending.length||busy||readCheckpointPending()){$('exportResult').textContent='未保存または処理中の操作があるため、通常バックアップを開始しません。保存を再試行するか、未保存操作の緊急退避JSONを利用してください。';return}btn.disabled=true;try{if(pending.length||busy||readCheckpointPending())throw Error('未確定チェックポイントがあります。通常バックアップを中止しました');const {events,checkpoints}=await backupSnapshot();const now=new Date(),obj={manifest:{backupFormatVersion:2,schemaVersion:1,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};const blob=new Blob([JSON.stringify(obj)],{type:'application/json'});if(blob.size>BACKUP_MAX_BYTES)throw Error('復元可能な20MiBの上限を超えています。実戦データは削除せず保持してください。');const url=URL.createObjectURL(blob),a=document.createElement('a');const filename=backupName(now);a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('exportResult').textContent=`書き出し開始：${filename}（イベント${events.length}件・チェックポイント${checkpoints.length}件）。保存完了はファイルアプリで確認してください。`;}catch(e){$('exportResult').textContent='書き出し失敗：'+e.message}finally{btn.disabled=false}};
+$('exportBtn').onclick=async(compressed=false)=>{const btn=$('exportBtn');if(pending.length||busy||readCheckpointPending()){$('exportResult').textContent='未保存または処理中の操作があるため、通常バックアップを開始しません。保存を再試行するか、未保存操作の緊急退避JSONを利用してください。';return}btn.disabled=true;try{if(pending.length||busy||readCheckpointPending())throw Error('未確定チェックポイントがあります。通常バックアップを中止しました');const {events,checkpoints}=await backupSnapshot();const now=new Date(),obj={manifest:{backupFormatVersion:2,schemaVersion:1,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};const {blob,filename}=await stage23BackupBlob(obj,backupName(now),compressed===true);const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('exportResult').textContent=`書き出し開始：${filename}（イベント${events.length}件・チェックポイント${checkpoints.length}件）。保存完了はファイルアプリで確認してください。`;}catch(e){$('exportResult').textContent='書き出し失敗：'+e.message}finally{btn.disabled=false}};
 // Stage 9: Backups are untrusted input. This list mirrors event types handled by
 // nice()/replay() and the finance/card/preseat modules in this release.
 const BACKUP_MAX_BYTES=20*1024*1024;
+// Optional lossless compression; preserve the existing JSON format and decoded size limit.
+async function stage23BackupBlob(obj,filename,compressed=false){
+ const json=new Blob([JSON.stringify(obj)],{type:'application/json'});
+ if(json.size>BACKUP_MAX_BYTES)throw Error('展開後の記録が20MiBの上限を超えています。実戦記録は削除せず保持してください。');
+ if(!compressed)return {blob:json,filename};
+ if(typeof CompressionStream!=='function')throw Error('この端末では圧縮保存に対応していません。通常のJSONで保存してください。');
+ const blob=await new Response(json.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+ if(blob.size>BACKUP_MAX_BYTES)throw Error('圧縮ファイルが20MiBの上限を超えています');
+ return {blob:new Blob([blob],{type:'application/gzip'}),filename:filename+'.gz'};
+}
+async function stage23ReadBackup(f){
+ if(f.size>BACKUP_MAX_BYTES)throw Error('20MiBを超えるファイルは安全のため読み込めません');
+ const head=new Uint8Array(await f.slice(0,2).arrayBuffer());
+ const gzip=head[0]===31&&head[1]===139;
+ if(!gzip){if(/\.gz$/i.test(f.name||''))throw Error('圧縮ファイルの形式が不正です');return JSON.parse(await f.text());}
+ if(typeof DecompressionStream!=='function')throw Error('この端末では圧縮ファイルの読み込みに対応していません');
+ const reader=f.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const chunks=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES)throw Error('展開後の記録が20MiBの上限を超えています');chunks.push(value);}}
+ catch(e){try{await reader.cancel()}catch(_e){}throw e;}finally{reader.releaseLock();}
+ return JSON.parse(await new Blob(chunks).text());
+}
 const BACKUP_EVENT_TYPES=new Set([
  'SESSION_CREATED','SESSION_PAUSED','SESSION_RESUMED','SEGMENT_STARTED',
  'SESSION_CLOSED_PENDING','SESSION_CLOSED_CONFIRMED',
@@ -3809,8 +3831,7 @@ async function p8ValidateBackupFile(f){
  validatedImport=null;$('restoreBtn').disabled=true;$('importPreview').textContent='';
  try{
   if(!f)throw Error('JSONファイルを選択してください');
-  if(f.size>BACKUP_MAX_BYTES)throw Error('20MiBを超えるファイルは安全のため読み込めません');
-  const data=JSON.parse(await f.text()),individual=data?.manifest?.backupFormatVersion===3,prepared=individual?stage23PrepareIndividual(data):null,events=prepared?prepared.events:validateBackup(data),stats=backupStats(events);
+  const data=await stage23ReadBackup(f),individual=data?.manifest?.backupFormatVersion===3,prepared=individual?stage23PrepareIndividual(data):null,events=prepared?prepared.events:validateBackup(data),stats=backupStats(events);
   if(events.length===0)throw Error('実戦イベントのないJSONは復元対象外です');
   validatedImport={events,checkpoints:prepared?prepared.checkpoints:data.manifest.backupFormatVersion===2?validateBackupCheckpoints(data.checkpoints,events):[],filename:f.name,individual,source:individual?data:null};
   $('importResult').textContent=`構造検証OK：イベント${events.length}件・チェックポイント${validatedImport.checkpoints.length}件。${individual?'個別実戦を追加します。':'実戦記録がない場合のみ復元できます。'}`;
@@ -3910,7 +3931,7 @@ $('restoreBtn').onclick=async()=>{
 // D07F bridge: only delegates to authoritative P31 backup/restore handlers.
 // Restore remains empty-DB-only and retains all native confirmation/revalidation.
 // Stage23: isolated single-session export. Original event objects and sequence numbers are retained.
-async function stage23ExportSession(){
+async function stage23ExportSession(compressed=false){
  if(!active)throw Error('実戦を選択してください');
  if(pending.length||busy||readCheckpointPending())throw Error('未保存または処理中の操作があります');
  const sessionId=active;
@@ -3924,15 +3945,13 @@ async function stage23ExportSession(){
  if(checkpoints.some(cp=>!Number.isSafeInteger(cp.commitSequence)||cp.commitSequence<0||cp.commitSequence>(sequence?.value??0)))throw Error('チェックポイント連番が不正です');
  if(active!==sessionId||pending.length||busy||readCheckpointPending())throw Error('書き出し中に実戦状態が変化しました');
  const now=new Date(),obj={manifest:{backupFormatVersion:3,schemaVersion:1,scope:'session',sessionId,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};
- const blob=new Blob([JSON.stringify(obj)],{type:'application/json'});
- if(blob.size>BACKUP_MAX_BYTES)throw Error('20MiBの上限を超えています');
- const filename=backupName(now).replace('_backup_','_session_'),url=URL.createObjectURL(blob),a=document.createElement('a');
+ const {blob,filename}=await stage23BackupBlob(obj,backupName(now).replace('_backup_','_session_'),compressed===true),url=URL.createObjectURL(blob),a=document.createElement('a');
  try{a.href=url;a.download=filename;document.body.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
  return '個別JSON書き出し開始：'+filename+'（イベント'+events.length+'件）。個別復元は終了確定済み実戦のみ対応します。保存完了はファイルアプリで確認してください。';
 }
 window.__p8BackupApi=Object.freeze({
- exportSession:async()=>{try{return await stage23ExportSession()}catch(e){return '個別書き出し失敗：'+e.message}},
- export:async()=>{await $('exportBtn').onclick();return $('exportResult').textContent;},
+ exportSession:async(compressed=false)=>{try{return await stage23ExportSession(compressed)}catch(e){return '個別書き出し失敗：'+e.message}},
+ export:async(compressed=false)=>{await $('exportBtn').onclick(compressed);return $('exportResult').textContent;},
  validate:p8ValidateBackupFile,
  status:()=>Object.freeze({validated:!!validatedImport,filename:validatedImport?.filename||null,eventCount:validatedImport?.events.length||0}),
  restore:async()=>{
