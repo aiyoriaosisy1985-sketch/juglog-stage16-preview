@@ -485,13 +485,23 @@ directRestoreBtn.addEventListener('click',()=>withBackupApi(async api=>{
  dataToolStatus.dataset.p8RestoreNeedsVerification=String(result.requiresVerification);
  dataToolStatus.textContent=result.message;
 },{restore:true}));
+// Compressed files need a fresh visible user gesture after async compression on iOS.
+let stage23PreparedUrl=null;
+function stage23ShowBackupResult(result){
+ if(stage23PreparedUrl){URL.revokeObjectURL(stage23PreparedUrl);stage23PreparedUrl=null;}
+ if(typeof result==='string'){dataToolStatus.textContent=result;return;}
+ if(!result?.blob||typeof result.filename!=='string')throw Error('保存ファイルを作成できませんでした');
+ const url=URL.createObjectURL(result.blob);stage23PreparedUrl=url;
+ dataToolStatus.textContent='圧縮完了。下のリンクを押して保存してください。';
+ const a=document.createElement('a');a.href=url;a.download=result.filename;a.textContent='圧縮ファイルを保存する';a.style.cssText='display:block;padding:14px;margin-top:8px;border:1px solid currentColor;border-radius:8px;text-align:center;font-weight:bold;';dataToolStatus.append(a);
+}
 document.querySelectorAll('[data-p8-tool]').forEach(button=>button.addEventListener('click',()=>{
  if(button.dataset.p8Tool==='auditSummary'){
   showNativeAudit();
  }else if(button.dataset.p8Tool==='exportSessionBtn'){
-  withBackupApi(async api=>{if(typeof api.exportSession!=='function')throw Error('個別バックアップ機能を読み込めません。再読み込みしてください');dataToolStatus.textContent=await api.exportSession(document.getElementById('p8-backup-compressed')?.checked===true);});
+  withBackupApi(async api=>{if(typeof api.exportSession!=='function')throw Error('個別バックアップ機能を読み込めません。再読み込みしてください');dataToolStatus.textContent='ファイルを作成しています…';stage23ShowBackupResult(await api.exportSession(document.getElementById('p8-backup-compressed')?.checked===true));});
  }else if(button.dataset.p8Tool==='exportBtn'){
-  withBackupApi(async api=>{dataToolStatus.textContent=await api.export(document.getElementById('p8-backup-compressed')?.checked===true);});
+  withBackupApi(async api=>{dataToolStatus.textContent='ファイルを作成しています…';stage23ShowBackupResult(await api.export(document.getElementById('p8-backup-compressed')?.checked===true));});
  }else if(button.dataset.p8Tool==='importFile'){
   directBackupFile.click();
  }else if(button.dataset.p8Tool==='restoreBtn'){
