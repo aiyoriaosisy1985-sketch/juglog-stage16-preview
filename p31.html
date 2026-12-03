@@ -3868,7 +3868,29 @@ $('restoreBtn').onclick=async()=>{
 };
 // D07F bridge: only delegates to authoritative P31 backup/restore handlers.
 // Restore remains empty-DB-only and retains all native confirmation/revalidation.
+// Stage23: isolated single-session export. Original event objects and sequence numbers are retained.
+async function stage23ExportSession(){
+ if(!active)throw Error('実戦を選択してください');
+ if(pending.length||busy||readCheckpointPending())throw Error('未保存または処理中の操作があります');
+ const sessionId=active;
+ const tx=db.transaction(['events','metadata'],'readonly'),done=txPromise(tx),es=tx.objectStore('events'),ms=tx.objectStore('metadata');
+ const [rows,record,sequence]=await Promise.all([req(es.index('sessionId').getAll(sessionId)),req(ms.get(checkpointKey)),req(ms.get('sequence'))]);
+ await done;
+ const events=rows.slice().sort((a,b)=>a.commitSequence-b.commitSequence);
+ if(events.filter(e=>e.type==='SESSION_CREATED').length!==1)throw Error('実戦の原本を確認できません');
+ if(record!=null&&!Array.isArray(record.value))throw Error('チェックポイント形式が不正です');
+ const checkpoints=(record?.value??[]).filter(cp=>cp?.sessionId===sessionId);
+ if(checkpoints.some(cp=>!Number.isSafeInteger(cp.commitSequence)||cp.commitSequence<0||cp.commitSequence>(sequence?.value??0)))throw Error('チェックポイント連番が不正です');
+ if(active!==sessionId||pending.length||busy||readCheckpointPending())throw Error('書き出し中に実戦状態が変化しました');
+ const now=new Date(),obj={manifest:{backupFormatVersion:3,schemaVersion:1,scope:'session',sessionId,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};
+ const blob=new Blob([JSON.stringify(obj)],{type:'application/json'});
+ if(blob.size>BACKUP_MAX_BYTES)throw Error('20MiBの上限を超えています');
+ const filename=backupName(now).replace('_backup_','_session_'),url=URL.createObjectURL(blob),a=document.createElement('a');
+ try{a.href=url;a.download=filename;document.body.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+ return '個別JSON書き出し開始：'+filename+'（イベント'+events.length+'件）。現版では個別復元未対応です。保存完了はファイルアプリで確認してください。';
+}
 window.__p8BackupApi=Object.freeze({
+ exportSession:async()=>{try{return await stage23ExportSession()}catch(e){return '個別書き出し失敗：'+e.message}},
  export:async()=>{await $('exportBtn').onclick();return $('exportResult').textContent;},
  validate:p8ValidateBackupFile,
  status:()=>Object.freeze({validated:!!validatedImport,filename:validatedImport?.filename||null,eventCount:validatedImport?.events.length||0}),
