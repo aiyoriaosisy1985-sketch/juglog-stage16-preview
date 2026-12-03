@@ -399,7 +399,7 @@ window.__d07fConfirmRestore=request=>new Promise(resolve=>{
  const approve=document.getElementById('d07f-restore-approve');
  const cancel=document.getElementById('d07f-restore-cancel');
  if(!description||!approve||!cancel){resolve(false);return;}
- description.textContent=`検証済み「${request.filename}」のイベント ${request.eventCount} 件を復元しますか？`;
+ description.textContent=`検証済み「${request.filename}」のイベント ${request.eventCount} 件を${request.individual?"既存記録を保持して追加":"空のDBへ復元"}しますか？`;
  const epoch=foregroundEpoch;
  let settled=false;
  function finish(approved){
@@ -473,7 +473,7 @@ async function withBackupApi(fn,{restore=false}={}){
 directBackupFile.addEventListener('change',()=>withBackupApi(async api=>{
  const file=directBackupFile.files?.[0];if(!file)return;
  const result=await api.validate(file);
- dataToolStatus.textContent=result.ok?`構造検証OK：${result.sessionCount}実戦／${result.eventCount}イベント。復元は空のDB限定です。`: `検証失敗：${result.reason}`;
+ dataToolStatus.textContent=result.ok?`構造検証OK：${result.sessionCount}実戦／${result.eventCount}イベント。${result.individual?"個別実戦を追加します。":"復元は空のDB限定です。"}`: `検証失敗：${result.reason}`;
 }));
 directRestoreBtn.addEventListener('click',()=>withBackupApi(async api=>{
  const result=await api.restore();
