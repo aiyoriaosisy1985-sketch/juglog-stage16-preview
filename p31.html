@@ -2040,6 +2040,16 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
  stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates);
  additions.forEach(e=>store.add(e));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}throw e}}
+// Fast path for identical plain scalar records; retain exact JSON comparison otherwise.
+function stage23SameRecord(a,b){
+ if(a===b)return true;
+ if(a&&b&&Object.getPrototypeOf(a)===Object.prototype&&Object.getPrototypeOf(b)===Object.prototype){
+  const ak=Object.keys(a),bk=Object.keys(b);
+  if(ak.length===bk.length&&ak.every((k,i)=>k===bk[i]&&
+    (a[k]===null||['string','number','boolean'].includes(typeof a[k]))&&a[k]===b[k]))return true;
+ }
+ return JSON.stringify(a)===JSON.stringify(b);
+}
 let stage23HistoryGeneration=0;
 function stage23SessionRows(sessionId){
  // Keep at most one derived session array. The authoritative full view remains
@@ -2075,7 +2085,7 @@ async function stage23ReadSessionDetail(sessionId){
   const [seq,count,last,rows]=await Promise.all([req(m.get('sequence')),req(store.count()),sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),req(store.index('sessionId').getAll(sessionId))]);
   await done;
   rows.sort((a,b)=>a.commitSequence-b.commitSequence);
-  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>JSON.stringify(e)!==JSON.stringify(expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
+  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>!stage23SameRecord(e,expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
   return rows;
  }catch(e){try{t.abort()}catch(_){}throw e;}
 }
@@ -2462,7 +2472,7 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  await done;
  const oldRows=stage23SessionRows(e.sessionId);
  if(rows.length!==oldRows.length+1||rows.at(-1)?.eventId!==e.eventId||
-    oldRows.some((x,i)=>JSON.stringify(x)!==JSON.stringify(rows[i])))return false;
+    oldRows.some((x,i)=>!stage23SameRecord(x,rows[i])))return false;
  const next=stage23ApplyNormalDelta(project.get(e.sessionId),e,oldRows)??replay(rows).get(e.sessionId);
  if(!next||!project.has(e.sessionId))return false;
  // Append only after durable readback. Explicit generations invalidate view caches.
