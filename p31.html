@@ -3833,7 +3833,7 @@ function validateBackupEventPayload(e){
 function validateBackup(data){
  if(![1,2].includes(data?.manifest?.backupFormatVersion)||!Array.isArray(data.events)||data.manifest.eventCount!==data.events.length)throw Error('対応形式またはイベント件数が一致しません');
  const ids=new Set(),seq=new Set(),operations=new Map(),ordered=data.events.slice().sort((a,b)=>a.commitSequence-b.commitSequence);
- const previous=new Map(),createdSessions=new Set();
+ const previous=new Map(),createdSessions=new Set(),awardedBySession=new Map();
  for(let i=0;i<ordered.length;i++){
   const e=ordered[i];
   if(!e||typeof e.eventId!=='string'||!e.eventId||typeof e.type!=='string'||!e.type||typeof e.operationId!=='string'||!e.operationId||typeof e.sessionId!=='string'||!e.sessionId||!Number.isSafeInteger(e.commitSequence)||e.commitSequence!==i+1||ids.has(e.eventId)||seq.has(e.commitSequence))throw Error('ID・イベント型・順序に不整合があります');
@@ -3852,8 +3852,12 @@ function validateBackup(data){
    if(target.sessionId!==e.sessionId)throw Error('別の実戦に属するイベントを取消・復元できません');
    if(target.type==='EVENT_CANCELLED'||target.type==='EVENT_RESTORED')throw Error('取消・復元イベント自体への参照はできません');
   }
+  if(e.type==='BONUS_AWARDED'){
+   if(!awardedBySession.has(e.sessionId))awardedBySession.set(e.sessionId,new Set());
+   awardedBySession.get(e.sessionId).add(e.bonusId);
+  }
   if(e.type==='BONUS_COMPLETED'||e.type==='BONUS_REVIEW_CONFIRMED'){
-   if(!ordered.slice(0,i).some(x=>x.type==='BONUS_AWARDED'&&x.bonusId===e.bonusId&&x.sessionId===e.sessionId))throw Error('消化完了・保留確認の元ボーナスが存在しません');
+   if(!awardedBySession.get(e.sessionId)?.has(e.bonusId))throw Error('消化完了・保留確認の元ボーナスが存在しません');
   }
   ids.add(e.eventId);seq.add(e.commitSequence);previous.set(e.eventId,e);
  }
