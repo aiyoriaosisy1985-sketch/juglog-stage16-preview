@@ -3741,7 +3741,7 @@ $('emergencyExportBtn').onclick=async()=>{const button=$('emergencyExportBtn'),s
 $('exportBtn').onclick=async(compressed=false)=>{const btn=$('exportBtn');if(pending.length||busy||readCheckpointPending()){$('exportResult').textContent='未保存または処理中の操作があるため、通常バックアップを開始しません。保存を再試行するか、未保存操作の緊急退避JSONを利用してください。';return}btn.disabled=true;try{if(pending.length||busy||readCheckpointPending())throw Error('未確定チェックポイントがあります。通常バックアップを中止しました');const {events,checkpoints}=await backupSnapshot();const now=new Date(),obj={manifest:{backupFormatVersion:2,schemaVersion:1,exportedAt:now.toISOString(),sourceClientId:clientId,eventCount:events.length,checkpointCount:checkpoints.length},events,checkpoints};const {blob,filename}=await stage23BackupBlob(obj,backupName(now),compressed===true);if(compressed===true)return {blob,filename,eventCount:events.length};const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('exportResult').textContent=`書き出し開始：${filename}（イベント${events.length}件・チェックポイント${checkpoints.length}件）。保存完了はファイルアプリで確認してください。`;}catch(e){$('exportResult').textContent='書き出し失敗：'+e.message}finally{btn.disabled=false}};
 // Stage 9: Backups are untrusted input. This list mirrors event types handled by
 // nice()/replay() and the finance/card/preseat modules in this release.
-const BACKUP_MAX_BYTES=20*1024*1024;
+const BACKUP_MAX_BYTES=64*1024*1024;
 // Single-entry ZIP, standard DEFLATE payload extracted from a gzip stream.
 function stage23ZipPack(gzip,name,size){
  const fail=()=>{throw Error('圧縮データを作成できません')};
@@ -3779,16 +3779,16 @@ function stage23ZipUnpack(bytes){
 }
 async function stage23BackupBlob(obj,filename,compressed=false){
  const json=new Blob([JSON.stringify(obj)],{type:'application/json'});
- if(json.size>BACKUP_MAX_BYTES)throw Error('展開後の記録が20MiBの上限を超えています。実戦記録は削除せず保持してください。');
+ if(json.size>BACKUP_MAX_BYTES)throw Error('展開後の記録が64MiBの上限を超えています。実戦記録は削除せず保持してください。');
  if(!compressed)return {blob:json,filename};
  if(typeof CompressionStream!=='function')throw Error('この端末では圧縮保存に対応していません。通常のJSONで保存してください。');
  const gzip=new Uint8Array(await new Response(json.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
  const zip=stage23ZipPack(gzip,new TextEncoder().encode(filename),json.size);
- if(zip.length>BACKUP_MAX_BYTES)throw Error('圧縮ファイルが20MiBの上限を超えています');
+ if(zip.length>BACKUP_MAX_BYTES)throw Error('圧縮ファイルが64MiBの上限を超えています');
  return {blob:new Blob([zip],{type:'application/zip'}),filename:filename.replace(/\.json$/i,'.zip')};
 }
 async function stage23ReadBackup(f){
- if(f.size>BACKUP_MAX_BYTES)throw Error('20MiBを超えるファイルは安全のため読み込めません');
+ if(f.size>BACKUP_MAX_BYTES)throw Error('64MiBを超えるファイルは安全のため読み込めません');
  const head=new Uint8Array(await f.slice(0,4).arrayBuffer());
  const gzip=head[0]===31&&head[1]===139,zip=head[0]===80&&head[1]===75&&head[2]===3&&head[3]===4;
  if(!gzip&&!zip){if(/\.(gz|zip)$/i.test(f.name||''))throw Error('圧縮ファイルの形式が不正です');return JSON.parse(await f.text());}
@@ -3796,7 +3796,7 @@ async function stage23ReadBackup(f){
  const source=zip?new Blob([stage23ZipUnpack(new Uint8Array(await f.arrayBuffer()))]):f;
  const reader=source.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
  const chunks=[];let size=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES)throw Error('展開後の記録が20MiBの上限を超えています');chunks.push(value);}}
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES)throw Error('展開後の記録が64MiBの上限を超えています');chunks.push(value);}}
  catch(e){try{await reader.cancel()}catch(_e){}throw e;}finally{reader.releaseLock();}
  return JSON.parse(await new Blob(chunks).text());
 }
