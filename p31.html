@@ -2051,6 +2051,17 @@ function stage23SameRecord(a,b){
  return JSON.stringify(a)===JSON.stringify(b);
 }
 let stage23HistoryGeneration=0;
+// Scoped receipt only for the exact audited, durably read-back append.
+let stage23ScopedReceipt=null;
+function stage23ReceiptRows(last){
+ const proof=stage23ScopedReceipt;
+ if(proof&&proof.view===view&&proof.generation===stage23HistoryGeneration&&
+    proof.operationId===last.operationId&&stage23ScopeCandidate(last.prepared,last.operationId)&&
+    sameSavedOperation([proof.event],last.prepared)&&view.at(-1)===proof.event){
+  return stage23SessionRows(proof.event.sessionId);
+ }
+ return view;
+}
 function stage23SessionRows(sessionId){
  // Keep at most one derived session array. The authoritative full view remains
  // available for global safety, corrections, finance, audit and backup.
@@ -2479,10 +2490,11 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  // Append only after durable readback. Explicit generations invalidate view caches.
  const nextProject=new Map(project);nextProject.set(e.sessionId,next);
  stage23AdvanceSessionRows(view,view,e);view.push(e);stage23HistoryGeneration++;project=nextProject;
+ stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,event:e};
  return true;
 }
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){view=await allEvents();stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;view=await allEvents();stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 /* v45 UI-only preferences. Never write preference changes into IndexedDB event records. */
@@ -3144,10 +3156,11 @@ window.__p8ReconcileApi=Object.freeze({
   const result=await classify(db,[{operationId:last.operationId,prepared:last.prepared}]);
   // This projection inspection only reads the last successfully refreshed in-memory event list.
   // A committed IndexedDB event and a visible/effective event are deliberately separate claims.
-  const {expectedIds,displayed,effectiveIds}=stage23ReceiptProjection(view,last.prepared);
+  const receiptRows=stage23ReceiptRows(last);
+  const {expectedIds,displayed,effectiveIds}=stage23ReceiptProjection(receiptRows,last.prepared);
   const projection=displayed.length===0?'not-in-memory-view':
     displayed.length!==expectedIds.size?'partial-in-memory-view':
-    stage23EffectiveMatch(displayed,last.prepared,view,effectiveIds)?'effective-in-memory-view':'cancelled-or-restored-view';
+    stage23EffectiveMatch(displayed,last.prepared,receiptRows,effectiveIds)?'effective-in-memory-view':'cancelled-or-restored-view';
   return Object.freeze({state:result?.state||'判定不能',reason:result?.reason||'unknown',operationId:last.operationId,projection,expectedCount:expectedIds.size,viewCount:displayed.length});
  }
 });
