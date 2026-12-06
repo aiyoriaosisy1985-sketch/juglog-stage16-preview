@@ -1836,7 +1836,7 @@ module.exports={inspectInput,classifyBatchSnapshot,classifyBatchIndexedDB,batchP
 
 return module.exports;})();
 return modules.batch;})();</script>
-<script src="./interval-analysis.js"></script><script src="./emergency-recovery.js"></script><script src="./safety-test.js"></script><script src="./guess-engine.js"></script><script src="./graph-engine.js"></script><script src="./finance-engine.js"></script><script src="./card-engine.js"></script><script src="./audit-engine.js"></script><script src="./preseat-engine.js"></script><script>
+<script src="./interval-analysis.js"></script><script src="./emergency-recovery.js"></script><script src="./safety-test.js"></script><script src="./guess-engine.js"></script><script src="./graph-engine.js"></script><script src="./finance-engine.js"></script><script src="./card-engine.js"></script><script src="./audit-engine.js?v=stage23-20261206-audit2"></script><script src="./preseat-engine.js"></script><script>
 (()=>{'use strict';const themeSaved=(()=>{try{return localStorage.getItem('juglog_stage23_isolated_20261202_theme')||'auto'}catch{return 'auto'}})();document.documentElement.dataset.theme=['auto','light','dark'].includes(themeSaved)?themeSaved:'auto';const $=id=>document.getElementById(id),UID=()=>crypto.randomUUID(), DB='juglog_stage23_isolated_20261202_db',clientId=UID();let leaseReason='入力権限を確認しています',leaseWaitSeconds=null;let db=null,active=(()=>{try{return localStorage.getItem('juglog_stage23_isolated_20261202_active_session')||null}catch{return null}})(),writer=false,epoch=null,leaseChecking=false,leaseTask=null,busy=false,pending=[],view=[],project=null,historyExpanded=false,currentTab='play',validatedImport=null,guessScope='personal';
 function txPromise(t){return new Promise((res,rej)=>{t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('transaction aborted'))})}function req(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,4);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('events')){const es=d.createObjectStore('events',{keyPath:'eventId'});es.createIndex('commitSequence','commitSequence',{unique:true});es.createIndex('operationId','operationId',{unique:false});}else{const es=r.transaction.objectStore('events');if(!es.indexNames.contains('operationId'))es.createIndex('operationId','operationId',{unique:false})}const indexedEvents=r.transaction.objectStore('events');if(!indexedEvents.indexNames.contains('sessionId'))indexedEvents.createIndex('sessionId','sessionId',{unique:false});if(!indexedEvents.indexNames.contains('sessionSequence'))indexedEvents.createIndex('sessionSequence',['sessionId','commitSequence'],{unique:true});if(!d.objectStoreNames.contains('metadata'))d.createObjectStore('metadata',{keyPath:'key'});for(const name of ['sessions','projections'])if(!d.objectStoreNames.contains(name))d.createObjectStore(name,{keyPath:'sessionId'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}const getMeta=async key=>{const t=db.transaction('metadata','readonly');return(await req(t.objectStore('metadata').get(key)))?.value};async function putMeta(key,value){const t=db.transaction('metadata','readwrite');t.objectStore('metadata').put({key,value});await txPromise(t)}async function allEvents(){const t=db.transaction('events','readonly');const a=await req(t.objectStore('events').getAll());return a.sort((x,y)=>x.commitSequence-y.commitSequence)}
 async function claim(force=false){const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),prev=(await req(s.get('lease')))?.value,now=Date.now(),alive=prev&&prev.expiresAt>now&&prev.ownerId!==clientId;if(alive&&!force){await txPromise(t);writer=false;epoch=null;leaseReason='別画面に入力権限があります';leaseWaitSeconds=Math.max(1,Math.ceil((prev.expiresAt-now)/1000));return false}if(alive&&force){t.abort();throw Error('別画面の入力権限が有効です')}epoch=prev?.ownerId===clientId?prev.epoch:(prev?.epoch||0)+1;s.put({key:'lease',value:{ownerId:clientId,epoch,expiresAt:now+12000,updatedAt:now}});await txPromise(t);writer=true;leaseReason='';leaseWaitSeconds=null;return true}
@@ -2183,13 +2183,10 @@ function stage23VerifiedList(rows,states,summaries,projections){
  return {valid,items:Array.from(states.values(),s=>stage23ListRow(valid?pm.get(s.id).state:s))};
 }
 async function stage23LoadVerifiedList(){
- const source=project,rows=view,generation=stage23HistoryGeneration;
- try{
-  const t=db.transaction(['sessions','projections'],'readonly'),done=txPromise(t);done.catch(()=>{});
-  const [summaries,projections]=await Promise.all([req(t.objectStore('sessions').getAll()),req(t.objectStore('projections').getAll())]);await done;
-  const result=stage23VerifiedList(rows,source,summaries,projections);
-  if(project===source&&view===rows&&generation===stage23HistoryGeneration){stage23ListSource=source;stage23ListRows=result.items;}
- }catch(_e){if(project===source&&view===rows&&generation===stage23HistoryGeneration){stage23ListSource=source;stage23ListRows=Array.from(source.values(),stage23ListRow);}}
+ // The authoritative replay already provides every displayed field. Avoid reading
+ // duplicate persistent projection objects merely to produce the same list.
+ stage23ListSource=project;
+ stage23ListRows=Array.from(project?.values()||[],stage23ListRow);
 }
 function stage23ListForDisplay(){
  if(stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
@@ -3962,7 +3959,7 @@ $('restoreBtn').onclick=async(progress=null)=>{
  if(!approved)return;
  // Recheck after the native confirm dialog: another action may have started.
  if(busy||pending.length||readCheckpointPending()||!writer||document.hidden){$('importResult').textContent='復元確認中に入力状態が変化しました。復元を開始しません。';return}
- const restoreData=validatedImport;
+ let restoreData=validatedImport;
  const report=message=>{ $('importResult').textContent=message; if(typeof progress==='function')try{progress(message)}catch(_e){} };
  busy=true;render();
  report('復元準備中…');
@@ -4017,8 +4014,10 @@ $('restoreBtn').onclick=async(progress=null)=>{
  }
  // Keep the write fence active until the committed DB state is loaded into the UI.
  // A successful IDB commit cannot be rolled back if UI refresh subsequently fails.
- validatedImport=null;$('restoreBtn').disabled=true;
+ validatedImport=null;restoreData=null;existing=null;t=null;$('restoreBtn').disabled=true;
  report('実戦記録を保存しました。画面を更新しています。');
+ // Release imported objects before allocating the independent durable readback.
+ await new Promise(resolve=>setTimeout(resolve,0));
  try{
   await refresh();
   await renderBackupOverview();
