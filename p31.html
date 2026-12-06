@@ -3917,7 +3917,30 @@ async function p8ValidateBackupFile(f){
 }
 $('importFile').onchange=async e=>{if(e.target.files[0])await p8ValidateBackupFile(e.target.files[0]);};
 let p8RestoreRequiresVerification=false;
-$('restoreBtn').onclick=async()=>{
+// Bound the number of outstanding IndexedDB requests without splitting atomic restore.
+function stage23RestoreBatches(store,events,progress=()=>{},batchSize=128){
+ return new Promise((resolve,reject)=>{
+  let next=0;
+  function pump(){
+   try{
+    if(next>=events.length){resolve();return;}
+    const end=Math.min(next+batchSize,events.length);
+    let remaining=end-next;
+    for(;next<end;next++){
+     const request=store.add(events[next]);
+     request.onerror=()=>reject(request.error||Error('復元書き込み失敗'));
+     request.onsuccess=()=>{
+      if(--remaining===0){
+       try{progress(end,events.length);pump();}catch(err){reject(err);}
+      }
+     };
+    }
+   }catch(err){reject(err);}
+  }
+  pump();
+ });
+}
+$('restoreBtn').onclick=async(progress=null)=>{
  p8RestoreRequiresVerification=false;
  // Avoid reporting a previous restore attempt as the outcome of this invocation.
  $('importResult').textContent='復元は開始していません。';
@@ -3940,10 +3963,13 @@ $('restoreBtn').onclick=async()=>{
  // Recheck after the native confirm dialog: another action may have started.
  if(busy||pending.length||readCheckpointPending()||!writer||document.hidden){$('importResult').textContent='復元確認中に入力状態が変化しました。復元を開始しません。';return}
  const restoreData=validatedImport;
+ const report=message=>{ $('importResult').textContent=message; if(typeof progress==='function')try{progress(message)}catch(_e){} };
  busy=true;render();
+ report('復元準備中…');
  let t;
  try{
   t=db.transaction(['events','metadata','sessions','projections'],'readwrite');
+  const restoreDone=txPromise(t);restoreDone.catch(()=>{});
   const es=t.objectStore('events'),ms=t.objectStore('metadata');
   const current=(await req(ms.get('lease')))?.value;
   if(current?.ownerId!==clientId||current.epoch!==epoch||current.expiresAt<Date.now())throw Error('入力権限が失効しました');
@@ -3964,17 +3990,20 @@ $('restoreBtn').onclick=async()=>{
    const combined=existingRows.concat(incoming.events),cps=(priorCheckpointRecord?.value??[]).concat(incoming.checkpoints);
    validateBackup({manifest:{backupFormatVersion:2,eventCount:combined.length,checkpointCount:cps.length},events:combined,checkpoints:cps});
    stage23WriteDerived(t,incoming.events,sid);
-   for(const e of incoming.events)es.add(e);
+   await stage23RestoreBatches(es,incoming.events,(n,total)=>report('復元処理中：'+n+' / '+total+'件（未確定）'));
    if(cps.length)ms.put({key:checkpointKey,value:cps});
    ms.put({key:'sequence',value:combined.length});
    ms.delete(STAGE23_SCOPE_KEY);
   }else{
    stage23WriteDerived(t,restoreData.events,null);
-   for(const e of restoreData.events)es.add(e);
+   await stage23RestoreBatches(es,restoreData.events,(n,total)=>report('復元処理中：'+n+' / '+total+'件（未確定）'));
    if(restoreData.checkpoints.length)ms.put({key:checkpointKey,value:restoreData.checkpoints});
    ms.put({key:'sequence',value:restoreData.events.length});
+   if(restoreData.events.length&&stage23ScopeAudit(restoreData.events))ms.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:restoreData.events.length,tailId:restoreData.events.at(-1).eventId}});
+   else ms.delete(STAGE23_SCOPE_KEY);
   }
-  await txPromise(t);
+  report('復元記録の確定中…');
+  await restoreDone;
  }catch(err){
   if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}
   // A rejected transaction promise can leave the durable result uncertain.
@@ -3989,7 +4018,7 @@ $('restoreBtn').onclick=async()=>{
  // Keep the write fence active until the committed DB state is loaded into the UI.
  // A successful IDB commit cannot be rolled back if UI refresh subsequently fails.
  validatedImport=null;$('restoreBtn').disabled=true;
- $('importResult').textContent='実戦記録を保存しました。画面を更新しています。';
+ report('実戦記録を保存しました。画面を更新しています。');
  try{
   await refresh();
   await renderBackupOverview();
@@ -4029,9 +4058,9 @@ window.__p8BackupApi=Object.freeze({
  export:async(compressed=false)=>{const result=await $('exportBtn').onclick(compressed);return result??$('exportResult').textContent;},
  validate:p8ValidateBackupFile,
  status:()=>Object.freeze({validated:!!validatedImport,filename:validatedImport?.filename||null,eventCount:validatedImport?.events.length||0}),
- restore:async()=>{
+ restore:async(progress)=>{
   if(!validatedImport)return Object.freeze({message:'復元対象の検証済みJSONがありません。',requiresVerification:false});
-  await $('restoreBtn').onclick();
+  await $('restoreBtn').onclick(progress);
   return Object.freeze({message:$('importResult').textContent,requiresVerification:p8RestoreRequiresVerification});
  }
 });
