@@ -68,8 +68,13 @@
   const graph=root?.JissenhyoGraph||(typeof require==='function'?require('./graph-engine.js'):null);
   const finance=root?.JissenhyoFinance||(typeof require==='function'?require('./finance-engine.js'):null);
   const card=root?.JissenhyoCard||(typeof require==='function'?require('./card-engine.js'):null);
+  // Effective membership was resolved globally above, including invalid cross-session references.
+  // Group only after that step to preserve the existing audit semantics.
+  const effectiveBySession=new Map();
+  for(const e of ev){if(!effectiveBySession.has(e.sessionId))effectiveBySession.set(e.sessionId,[]);effectiveBySession.get(e.sessionId).push(e);}
   if(graph&&finance)for(const [id,s] of sessions){
-   const g=graph.build(sorted,id),f=finance.build(sorted,id);
+   const rows=effectiveBySession.get(id)||[];
+   const g=graph.build(rows,id),f=finance.build(rows,id);
    if(g.games!==s.games||f.games!==s.games)add('GAME_MISMATCH','グラフと収支の本人Gが一致しません',id);
    if(f.invalid.length)add('INVALID_FINANCE','不正な収支イベントがあります（'+f.invalid.length+'件）',id);
   }
