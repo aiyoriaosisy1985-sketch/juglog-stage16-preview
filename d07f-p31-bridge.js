@@ -476,7 +476,8 @@ directBackupFile.addEventListener('change',()=>withBackupApi(async api=>{
  dataToolStatus.textContent=result.ok?`ファイルの確認完了：実戦${result.sessionCount}件／記録${result.eventCount}件。${result.individual?"現在の実戦記録を残したまま追加できます。":"実戦記録がない場合のみ復元できます。"}`: `検証失敗：${result.reason}`;
 }));
 directRestoreBtn.addEventListener('click',()=>withBackupApi(async api=>{
- const result=await api.restore();
+ dataToolStatus.textContent='復元準備中…';
+ const result=await api.restore(message=>{if(typeof message==='string')dataToolStatus.textContent=message;});
  // Reject an unknown API contract safely instead of accepting a string.
  if(!result||typeof result.message!=='string'||typeof result.requiresVerification!=='boolean'){
   dataToolStatus.dataset.p8RestoreNeedsVerification='true';
