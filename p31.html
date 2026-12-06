@@ -2087,16 +2087,26 @@ function stage23ResetSessionRows(){
 }
 // Stage23: on-demand detail reader. Read-only, no mutation of the authoritative view.
 // Until all global consumers are separated, compare against the complete snapshot.
+// Independent durable-history position; deliberately not inferred by session consumers.
+let stage23Position=Object.freeze({sequence:0,count:0,tailId:''});
+function stage23MakePosition(sequence,count,tailId){
+ if(!Number.isSafeInteger(sequence)||sequence<0||count!==sequence||typeof tailId!=='string'||(sequence===0?tailId!=='':!tailId))throw Error('保存位置の整合性を確認できません');
+ return Object.freeze({sequence,count,tailId});
+}
+function stage23PositionFromRows(rows){
+ const tail=rows.at(-1);
+ return stage23MakePosition(tail?.commitSequence||0,rows.length,tail?.eventId||'');
+}
 async function stage23ReadSessionDetail(sessionId){
  if(typeof sessionId!=='string'||!sessionId||!project?.has(sessionId))throw Error('実戦を確認できません');
- const snapshot=view, generation=stage23HistoryGeneration, expected=stage23SessionRows(sessionId), tail=snapshot.at(-1), sequence=tail?.commitSequence||0, snapshotLength=snapshot.length;
+ const snapshot=view, generation=stage23HistoryGeneration, expected=stage23SessionRows(sessionId), position=stage23Position, sequence=position.sequence, snapshotLength=position.count;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
  try{
   const [seq,count,last,rows]=await Promise.all([req(m.get('sequence')),req(store.count()),sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),req(store.index('sessionId').getAll(sessionId))]);
   await done;
   rows.sort((a,b)=>a.commitSequence-b.commitSequence);
-  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||(last?.eventId||'')!==(tail?.eventId||'')||!expected.length||rows.length!==expected.length||rows.some((e,i)=>!stage23SameRecord(e,expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
+  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||stage23Position!==position||(last?.eventId||'')!==position.tailId||!expected.length||rows.length!==expected.length||rows.some((e,i)=>!stage23SameRecord(e,expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
   return rows;
  }catch(e){try{t.abort()}catch(_){}throw e;}
 }
@@ -2396,7 +2406,7 @@ async function saveCheckpoint(){
  if(busy||pending.length||!writer||document.hidden||!active){$('checkpointStatus').textContent='保存できません。実戦と入力権限、未保存操作を確認してください。';return}
  const s=project?.get(active);if(!s){$('checkpointStatus').textContent='選択中の実戦がありません。';return}
  const note=$('checkpointNote').value.trim().slice(0,100);
- const expectedSequence=view.at(-1)?.commitSequence||0;
+ const expectedSequence=stage23Position.sequence;
  const snapshot={id:UID(),sessionId:active,savedAt:new Date().toISOString(),commitSequence:expectedSequence,note,g:s.g,current:s.current??null,bb:s.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length,rb:s.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length,grape:s.grape,cherry:s.cherry};
  try{persistCheckpointPending(snapshot)}catch(e){$('checkpointStatus').textContent='端末への保留記録に失敗したため記録の保存を開始しません：'+e.message;render();return;}
  // Checkpoints share the same in-page write fence as events and backups.
@@ -2460,7 +2470,7 @@ function stage23ApplyNormalDelta(state,e,oldRows){
 }
 async function stage23RefreshAfterAppend(prepared,operationId){
  if(!project||!stage23ScopeCandidate(prepared,operationId))return false;
- const previous=view.at(-1),sequence=previous?.commitSequence||0;
+ const position=stage23Position,sequence=position.sequence;
  if(sequence!==view.length)return false;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
  // Observe transaction failures even if an individual request rejects first.
@@ -2476,7 +2486,7 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  }
  const a=audit?.value;
  if(seq?.value!==expected||count!==expected||e.commitSequence!==expected||
-    (sequence&&base?.eventId!==previous.eventId)||a?.version!==1||a.sequence!==expected||a.tailId!==e.eventId){await done;return false;}
+    stage23Position!==position||(sequence&&base?.eventId!==position.tailId)||a?.version!==1||a.sequence!==expected||a.tailId!==e.eventId){await done;return false;}
  const rows=(await req(store.index('sessionId').getAll(e.sessionId))).sort((x,y)=>x.commitSequence-y.commitSequence);
  await done;
  const oldRows=stage23SessionRows(e.sessionId);
@@ -2486,12 +2496,13 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  if(!next||!project.has(e.sessionId))return false;
  // Append only after durable readback. Explicit generations invalidate view caches.
  const nextProject=new Map(project);nextProject.set(e.sessionId,next);
- stage23AdvanceSessionRows(view,view,e);view.push(e);stage23HistoryGeneration++;project=nextProject;
+ const nextPosition=stage23MakePosition(expected,count,e.eventId);
+ stage23AdvanceSessionRows(view,view,e);view.push(e);stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
  stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,event:e};
  return true;
 }
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;view=await allEvents();stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 /* v45 UI-only preferences. Never write preference changes into IndexedDB event records. */
