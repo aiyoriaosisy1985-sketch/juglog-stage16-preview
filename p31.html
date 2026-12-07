@@ -3005,10 +3005,25 @@ $('cardAddBtn').onclick=async()=>{
 };
 $('historyScope').onchange=()=>{historyExpanded=false;render()};$('historyMoreBtn').onclick=()=>{historyExpanded=!historyExpanded;render()};
 
-function renderAudit(){
+// Read the authoritative persisted snapshot only on demand; do not retain it.
+async function stage23AuditSnapshot(){
+ const t=db.transaction(['events'],'readonly'),done=txPromise(t);done.catch(()=>{});
+ try{
+  const rows=await req(t.objectStore('events').getAll());
+  await done;
+  return rows.sort((a,b)=>a.commitSequence-b.commitSequence);
+ }catch(e){try{t.abort()}catch(_){}throw e;}
+}
+let stage23AuditRenderToken=0;
+async function renderAudit(){
+ const token=++stage23AuditRenderToken;
  const sum=$('auditSummary'),details=$('auditDetails');sum.replaceChildren();details.replaceChildren();
  if(!window.JissenhyoAudit){sum.textContent='検査エンジンが読み込めません';return}
- const r=window.JissenhyoAudit.inspect(view);
+ sum.textContent='保存済み原本を確認しています…';
+ let r;
+ try{r=window.JissenhyoAudit.inspect(await stage23AuditSnapshot());}catch(_e){if(token===stage23AuditRenderToken)sum.textContent='整合性チェックを実行できません';return;}
+ if(token!==stage23AuditRenderToken||currentTab!=='settings')return;
+ sum.replaceChildren();
  const strong=document.createElement('strong');strong.textContent=r.ok?'整合性チェック：問題なし':'整合性チェック：'+r.issues.length+'件の要確認事項';sum.append(strong);
  const meta=document.createElement('p');meta.className='hint muted';meta.textContent='確認したイベント '+r.checked+'件／実戦 '+(r.sessions??'—')+'件';details.append(meta);
  for(const item of r.issues.slice(0,30)){
@@ -4272,10 +4287,10 @@ window.__p8BackupApi=Object.freeze({
 // D07F read-only integrity summary. Reuse the authoritative audit engine;
 // never expose mutable event references or change persistence/lease state.
 window.__p8AuditApi=Object.freeze({
- inspect(){
+ async inspect(){
   if(!window.JissenhyoAudit?.inspect)return Object.freeze({ok:false,reason:'audit-engine-unavailable'});
   try{
-   const result=window.JissenhyoAudit.inspect(view);
+   const result=window.JissenhyoAudit.inspect(await stage23AuditSnapshot());
    if(!result||!Array.isArray(result.issues)||!Number.isSafeInteger(result.checked))
     return Object.freeze({ok:false,reason:'invalid-audit-result'});
    return JSON.parse(JSON.stringify({ok:true,passed:result.ok===true,checked:result.checked,

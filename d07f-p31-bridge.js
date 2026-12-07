@@ -367,12 +367,16 @@ function navigateD07F(tab,focusId){
 // select the intended JSON and check P31's safeguards inside the visible pane.
 const dataToolStatus=document.getElementById('p8-tool-status');
 // Reuse P31's read-only integrity audit without showing any P31 UI.
-function showNativeAudit(){
+let stage23NativeAuditToken=0;
+async function showNativeAudit(){
+ const token=++stage23NativeAuditToken;
  const reportNode=document.getElementById('p8-tool-status');
  const api=frame.contentWindow?.__p8AuditApi;
  if(!api?.inspect){reportNode.textContent='整合性チェックを読み込めません。保存操作は行っていません。';return;}
  try{
-  const r=api.inspect();
+  reportNode.textContent='保存済み原本を確認しています…';
+  const r=await api.inspect();
+  if(token!==stage23NativeAuditToken||reportNode.textContent!=='保存済み原本を確認しています…')return;
   if(!r?.ok){reportNode.textContent='整合性チェックを実行できません。保存操作は行っていません。';return;}
   const summary=r.passed?'整合性チェック：問題なし':`整合性チェック：${r.issueCount}件の要確認事項`;
   reportNode.replaceChildren();
@@ -385,7 +389,7 @@ function showNativeAudit(){
    reportNode.append(line);
   }
   if(r.issueCount>30){const rest=document.createElement('p');rest.textContent=`ほか ${r.issueCount-30}件。原本JSONを保存して確認してください。`;reportNode.append(rest);}
- }catch(_e){reportNode.textContent='整合性チェックの結果を表示できません。保存操作は行っていません。';}
+ }catch(_e){if(token===stage23NativeAuditToken&&reportNode.textContent==='保存済み原本を確認しています…')reportNode.textContent='整合性チェックの結果を表示できません。保存操作は行っていません。';}
 }
 function showDataTool(button){
  dataToolStatus.textContent='この操作は現在の画面から直接実行できません。保存内容は変更していません。';
