@@ -2030,7 +2030,7 @@ function stage23ScopeCandidate(all,operationId){
 function stage23WriteScopeCandidate(all,operationId){
  if(stage23ScopeCandidate(all,operationId))return true;
  if(!stage23ReadbackCandidate(all,operationId))return false;
- const types=new Set(['CURRENT_G_BASELINE','GAMES_RECORDED','BONUS_AWARDED','BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED','SESSION_PAUSED','SESSION_RESUMED','SEGMENT_STARTED','SESSION_CLOSED_PENDING','SESSION_CLOSED_CONFIRMED','EVENT_CANCELLED','EVENT_RESTORED']);
+ const types=new Set(['CURRENT_G_BASELINE','GAMES_RECORDED','HALL_SNAPSHOT_RECORDED','BONUS_AWARDED','BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED','SESSION_PAUSED','SESSION_RESUMED','SEGMENT_STARTED','SESSION_CLOSED_PENDING','SESSION_CLOSED_CONFIRMED','EVENT_CANCELLED','EVENT_RESTORED']);
  return all.every(e=>types.has(e.type));
 }
 function stage23ScopeAudit(history){
@@ -2053,7 +2053,7 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  const tail=last?await req(store.index('commitSequence').get(last)):null;
  if(last&&!tail)throw Error('末尾イベントを照合できません');
  if(!stage23AnchorMatches(anchor,operationId,all,last,tail?.eventId||''))throw Error('受付時の保存位置または内容が一致しません。再登録せず確認してください。');
- const scoped=stage23WriteScopeCandidate(all,operationId)&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
+ const scoped=(stage23WriteScopeCandidate(all,operationId)||stage23CreationCandidate(all,operationId))&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
  const committed=(await req(scoped?store.index('sessionId').getAll(all[0].sessionId):store.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
  // Replay persisted state only once for all safety validators.
  const persistedSessions=replay(committed);
@@ -2264,10 +2264,11 @@ async function stage23ReadIndependentList(){
 }
 function stage23AdvanceListManifest(previous,summaries,before,after,onlyId,replacement){
  if(!stage23ListManifestMatches(previous,summaries,before)||!replacement||replacement.sessionId!==onlyId||
-    !summaries.some(x=>x.sessionId===onlyId)||after.sequence<=before.sequence||
+    after.sequence<=before.sequence||
     after.count-before.count!==after.sequence-before.sequence||
     replacement.revision?.sequence!==after.sequence||replacement.revision?.eventId!==after.tailId)return null;
- return stage23ListManifest(summaries.map(x=>x.sessionId===onlyId?replacement:x),after);
+ const exists=summaries.some(x=>x.sessionId===onlyId);
+ return stage23ListManifest(exists?summaries.map(x=>x.sessionId===onlyId?replacement:x):summaries.concat(replacement),after);
 }
 async function stage23ReadListBasis(t,sequence,tailId){
  const m=t.objectStore('metadata'),es=t.objectStore('events');
