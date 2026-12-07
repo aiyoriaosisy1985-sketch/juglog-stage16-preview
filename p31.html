@@ -2136,12 +2136,21 @@ async function stage23ReadSessionDetail(sessionId){
 // Stage23 selection is read-only; hold the same busy lock as event writes.
 async function stage23SelectSession(id){
  const rejected=()=>Object.freeze({status:'rejected'});
- if(typeof id!=='string'||!project?.has(id)||busy||pending.length||document.hidden||p8JournalRead())return rejected();
+ if(typeof id!=='string'||!stage23HasSession(id)||busy||pending.length||document.hidden||p8JournalRead())return rejected();
  const before=active,snapshot=view,projectBefore=project,generation=stage23HistoryGeneration;
  busy=true;
  try{
   render();
-  const position=stage23Position,detail=await stage23ReadSessionDetail(id);
+  const position=stage23Position;
+  if(stage23CompactMode){
+   const candidate=await stage23ReadCompactStartup(id);
+   if(!stage23CompactSamePosition(candidate,position)||candidate.sessionId!==id||active!==before||view!==snapshot||generation!==stage23HistoryGeneration||project!==projectBefore||pending.length||document.hidden||p8JournalRead())return rejected();
+   const previous={position,items:stage23ListRows,sessionId:before,rows:snapshot,states:projectBefore};
+   stage23InstallCompact(candidate);
+   try{restoreV45Ui();render();}catch(_e){stage23InstallCompact(previous);try{restoreV45Ui();render()}catch(_){}return rejected();}
+   return Object.freeze({status:'selected'});
+  }
+  const detail=await stage23ReadSessionDetail(id);
   if(active!==before||view!==snapshot||generation!==stage23HistoryGeneration||project!==projectBefore||!project.has(id)||pending.length||document.hidden||p8JournalRead())return rejected();
   stage23InstallSessionDetail(id,detail,snapshot,position,generation);
   active=id;
@@ -2368,7 +2377,7 @@ async function stage23LoadVerifiedList(){
  stage23ListRows=items??Array.from(source?.values()||[],stage23ListRow);
 }
 function stage23ListForDisplay(){
- if(stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
+ if(!stage23CompactMode&&stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
  return stage23ListRows.map(s=>({...s,isActive:s.id===active}));
 }
 const notificationHistory=[];const NOTIFICATION_LIMIT=30;
@@ -2651,6 +2660,24 @@ function stage23SelectCompactSession(items,preferred){
  if(!Array.isArray(items)||!items.length)return null;
  return items.some(x=>x.id===preferred)?preferred:items.at(-1).id;
 }
+// Install a verified candidate as one coherent view. The legacy full view
+// remains the active path until all consumers have been migrated.
+let stage23CompactMode=false;
+function stage23InstallCompact(candidate){
+ if(!candidate||!candidate.position||!Array.isArray(candidate.items)||!Array.isArray(candidate.rows)||!(candidate.states instanceof Map))throw Error('実戦読込情報が不正です');
+ if(candidate.sessionId!==null&&(!candidate.states.has(candidate.sessionId)||candidate.states.size!==1))throw Error('選択実戦が一致しません');
+ if(candidate.sessionId===null&&(candidate.rows.length||candidate.states.size||candidate.items.length||candidate.position.count))throw Error('空の実戦一覧が一致しません');
+ view=candidate.rows;project=candidate.states;active=candidate.sessionId;stage23Position=candidate.position;
+ stage23HistoryGeneration++;stage23ResetSessionRows();stage23ScopedReceipt=null;
+ stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=true;
+ stage23ListSource=project;stage23ListRows=candidate.items.slice();stage23CompactMode=true;
+}
+function stage23HasSession(id){
+ return stage23CompactMode?stage23ListRows.some(x=>x.id===id):!!project?.has(id);
+}
+function stage23CompactSamePosition(candidate,position){
+ return !!candidate&&stage23HistoryPositionMatches(candidate.position,position);
+}
 function stage23CompactDetailValid(rows,summary,position){
  if(!summary||!Array.isArray(rows)||!rows.length||!position)return false;
  const ids=new Set();let last=0;
@@ -2692,7 +2719,7 @@ function stage23ReadbackMatches(saved,prepared,sequence){
 async function stage23RefreshAfterAppend(prepared,operationId){
  if(!project||!stage23ReadbackCandidate(prepared,operationId))return false;
  const position=stage23Position,sequence=position.sequence,snapshot=view,generation=stage23HistoryGeneration;
- if(sequence!==view.length)return false;
+ if(stage23CompactMode||sequence!==view.length)return false;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
  done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
@@ -2724,7 +2751,7 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  return true;
 }
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;stage23CompactMode=false;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 // Recovery may reuse the verified scoped append path only for an exact next operation.
