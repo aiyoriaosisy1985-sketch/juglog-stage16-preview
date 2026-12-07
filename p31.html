@@ -2302,6 +2302,41 @@ function stage23DecodeList(summaries,position){
  if(max!==position.sequence||tailId!==position.tailId)return null;
  return items;
 }
+// One-time migration of disposable read models. Read originals again inside the
+// write transaction; never rebuild from an unverified or stale UI snapshot.
+function stage23MigrationRowsValid(rows,sequence,count,tailId){
+ if(!Array.isArray(rows)||!Number.isSafeInteger(sequence)||sequence<0||sequence!==count||rows.length!==count)return false;
+ const ids=new Set();
+ for(let i=0;i<rows.length;i++){
+  const e=rows[i];
+  if(!e||e.commitSequence!==i+1||typeof e.eventId!=='string'||!e.eventId||ids.has(e.eventId))return false;
+  ids.add(e.eventId);
+ }
+ return (rows.at(-1)?.eventId||'')===tailId&&stage23ScopeAudit(rows);
+}
+async function stage23MigrateList(){
+ if(!writer||!epoch||document.hidden||!db||pending.length||p8JournalRead())return false;
+ let t,done;
+ try{
+  t=db.transaction(['metadata','events','sessions','projections'],'readwrite');
+  done=txPromise(t);done.catch(()=>{});
+  const m=t.objectStore('metadata'),es=t.objectStore('events');
+  const [leaseRec,seqRec,count,summaries,manifestRec]=await Promise.all([
+   req(m.get('lease')),req(m.get('sequence')),req(es.count()),
+   req(t.objectStore('sessions').getAll()),req(m.get(STAGE23_LIST_MANIFEST_KEY))]);
+  const lease=leaseRec?.value,sequence=seqRec?.value??0;
+  if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<=Date.now()||document.hidden||!writer){await done;return false;}
+  const tail=sequence?await req(es.index('commitSequence').get(sequence)):null;
+  const position=stage23MakePosition(sequence,count,tail?.eventId||'');
+  if(stage23ListManifestMatches(manifestRec?.value,summaries,position)){await done;return true;}
+  const rows=(await req(es.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
+  if(!stage23MigrationRowsValid(rows,sequence,count,position.tailId)||!writer||document.hidden||lease.expiresAt<=Date.now()||lease.epoch!==epoch){await done;return false;}
+  stage23WriteDerived(t,rows,null);
+  await done;
+  const verified=await stage23ReadIndependentList();
+  return !!verified&&verified.position.sequence===sequence&&verified.position.tailId===position.tailId;
+ }catch(_e){if(t)try{t.abort()}catch(_){}if(done)try{await done}catch(_){}return false;}
+}
 async function stage23LoadVerifiedList(){
  const source=project,rows=view,position=stage23Position,generation=stage23HistoryGeneration;
  let items=null;
@@ -4303,6 +4338,6 @@ $('pendingBatchAuditBtn').addEventListener('click',async()=>{
 });
 
 $('takeoverBtn').onclick=async()=>{const lease=await getMeta('lease');if(lease&&lease.expiresAt>Date.now()&&lease.ownerId!==clientId){alert('ほかの画面が入力権限を保持しています。自動取得しません。');return}if(confirm('入力権限を取得しますか？ 以前の画面に未保存入力がある場合、手動で差分確認が必要です。')){if(busy||pending.length){alert('処理中または未保存の操作があります。解決するまで権限を切り替えません。');return}busy=true;render();try{await claim(true);await refresh()}catch(err){writer=false;epoch=null;leaseReason='手動の入力権限取得または記録再読込に失敗しました';alert('入力権限を安全に取得できませんでした：'+err.message)}finally{busy=false;render()}}};
-(async()=>{try{db=await openDb();if(!document.hidden)await claim(false);await refresh();if(readCheckpointPending()){$('checkpointStatus').textContent='前回のチェックポイント保存結果が未確定です。新規追加せず照合してください。';}// Stage23: backup overview is loaded when Settings is opened, not at startup.
+(async()=>{try{db=await openDb();if(!document.hidden)await claim(false);await stage23MigrateList();await refresh();if(readCheckpointPending()){$('checkpointStatus').textContent='前回のチェックポイント保存結果が未確定です。新規追加せず照合してください。';}// Stage23: backup overview is loaded when Settings is opened, not at startup.
 if(currentTab==='settings')void renderBackupOverview();setInterval(()=>{if(!document.hidden)ensureLease()},3000);document.addEventListener('visibilitychange',async()=>{if(!document.hidden){await ensureLease();await refresh()}});window.addEventListener('pageshow',()=>{ensureLease()});window.addEventListener('focus',()=>{ensureLease()});window.addEventListener('pagehide',()=>{releaseLease()});/* QA isolation: service worker registration intentionally disabled */}catch(err){writer=false;epoch=null;leaseReason='初期化または記録読込に失敗しました。入力を停止しています';showAlert('初期化に失敗しました。入力を停止しました：'+err.message,'danger');try{render()}catch(_){}}})();})();
 </script><script defer src="./p8-control-bridge.js"></script></body></html>
