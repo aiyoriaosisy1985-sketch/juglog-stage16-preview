@@ -2868,7 +2868,7 @@ function renderFinance(s){
  $('financeAddBtn').disabled=!enabled;
  if(!s){notes.textContent='実戦を選択してください。';return}
  const engine=window.JissenhyoFinance;if(!engine){notes.textContent='収支機能を読み込めません。';return}
- const d=engine.build(view,s.id);
+ const d=engine.build(stage23AnalysisRows(s.id),s.id);
  const format=(v,unit)=>v===null?'未記録':v.toLocaleString()+(unit||'');
  function tile(parent,label,value){const b=document.createElement('div');b.className='finance-stat';const sm=document.createElement('small');sm.textContent=label;const v=document.createElement('strong');v.textContent=value;b.append(sm,v);parent.append(b)}
  tile(mini,'現金投資（記録分）',format(d.invested,'円'));
@@ -2940,12 +2940,17 @@ $('financeAddBtn').onclick=async()=>{
 };
 
 
-function renderCards(s){
+let stage23CardRenderToken=0;
+async function renderCards(s){
+ const token=++stage23CardRenderToken,position=stage23Position,selected=active,labelAtStart=$('cardLabel').value;
  const mini=$('cardMini'),overview=$('cardOverview'),rows=$('cardRows');mini.replaceChildren();overview.replaceChildren();rows.replaceChildren();
  const e=window.JissenhyoCard;
  $('cardAddBtn').disabled=!s||s.status!=='ACTIVE'||!writer||busy||pending.length>0||document.hidden||!!p8JournalRead();
  if(!e){overview.textContent='会員カード機能を読み込めません';return}
- const d=e.build(view),format=n=>n===null?'未確認':n.toLocaleString()+'枚';
+ let d;
+ try{d=e.build(await stage23AuditSnapshot());}catch(_e){if(token===stage23CardRenderToken)overview.textContent='会員カードの記録を取得できません';return;}
+ if(token!==stage23CardRenderToken||position!==stage23Position||selected!==active||labelAtStart!==$('cardLabel').value)return;
+ const format=n=>n===null?'未確認':n.toLocaleString()+'枚';
  const store=s?.store?.trim().replace(/\s+/g,' ')||'',label=$('cardLabel').value.trim().replace(/\s+/g,' ')||'会員カード';
  const card=d.cards.find(c=>c.key===e.key(store,label));
  const b=document.createElement('div');b.className='finance-stat';
@@ -2971,10 +2976,15 @@ function renderCards(s){
  }}
  if(d.invalid.length){const msg=document.createElement('p');msg.className='hint';msg.textContent='不整合のある会員カード・収支イベント '+d.invalid.length+'件を集計から除外しました。';overview.append(msg)}
 }
-function renderSessionHistory(){
+let stage23HistoryRenderToken=0;
+async function renderSessionHistory(){
+ const token=++stage23HistoryRenderToken,position=stage23Position;
  const sum=$('sessionHistorySummary'),rows=$('sessionHistoryRows');sum.replaceChildren();rows.replaceChildren();
  const engine=window.JissenhyoCard;if(!engine)return;
- const d=engine.build(view),ss=d.sessions.slice().reverse();
+ let d;
+ try{d=engine.build(await stage23AuditSnapshot());}catch(_e){if(token===stage23HistoryRenderToken)rows.textContent='実戦履歴を取得できません';return;}
+ if(token!==stage23HistoryRenderToken||position!==stage23Position||currentTab!=='history')return;
+ const ss=d.sessions.slice().reverse();
  const mk=(label,value)=>{const b=document.createElement('div');b.className='finance-stat';const sm=document.createElement('small');sm.textContent=label;const v=document.createElement('strong');v.textContent=value;b.append(sm,v);sum.append(b)};
  mk('記録済み実戦',ss.length.toLocaleString()+'件');
  mk('現金投資（記録分）',ss.reduce((a,s)=>a+s.invested,0).toLocaleString()+'円');
@@ -2996,7 +3006,10 @@ $('cardAddBtn').onclick=async()=>{
  const store=s.store.trim().replace(/\s+/g,' '),cardLabel=$('cardLabel').value.trim().replace(/\s+/g,' ')||'会員カード';
  const raw=$('cardAmount').value.trim();if(!/^\d+$/.test(raw)){alert('枚数を0以上の整数で入力してください');return}
  const amount=Number(raw);if(!Number.isSafeInteger(amount)||(type!=='CARD_BALANCE_OBSERVED'&&amount<1)||cardLabel.length>60||store.length>120){alert('枚数またはカード名を確認してください');return}
- const ledger=e.build(view).cards.find(c=>c.key===e.key(store,cardLabel));
+ let ledger;
+ const position=stage23Position;
+ try{ledger=e.build(await stage23AuditSnapshot()).cards.find(c=>c.key===e.key(store,cardLabel));}catch(_e){alert('会員カードの記録を取得できません');return;}
+ if(position!==stage23Position||active!==s.id||!writer||busy||pending.length||document.hidden||p8JournalRead())return;
  if(type==='CARD_WITHDRAWAL'&&ledger?.knownBalance!==null&&ledger?.knownBalance!==undefined&&amount>ledger.knownBalance){alert('確認済み残高を超えています。残高を確認してから記録してください。');return}
  const text=store+'／'+cardLabel+'：'+e.TYPES[type]+' '+amount.toLocaleString()+'枚';
  if(!confirm(text+' を保存しますか？\n現金収支・差枚には加算しません。'))return;
@@ -3552,10 +3565,13 @@ window.__p8SurfaceApi=Object.freeze({
 // D07F finance/card API. All writes use the existing P31 journalled writer.
 window.__p8LedgerApi=Object.freeze({
  state(){const s=project?.get(active);return Object.freeze({ready:!!s&&s.status==='ACTIVE'&&writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead(),sessionId:s?.id||null,store:s?.store||''});},
- snapshot(){
+ async snapshot(){
   const s=project?.get(active);if(!s)return {ok:false,reason:'実戦が選択されていません'};
+  const position=stage23Position;
   try{
-   const finance=window.JissenhyoFinance.build(view,s.id),card=window.JissenhyoCard.build(view);
+   const rows=await stage23AuditSnapshot();
+   if(position!==stage23Position||active!==s.id)return {ok:false,reason:'実戦状態が変化しました'};
+   const finance=window.JissenhyoFinance.build(rows,s.id),card=window.JissenhyoCard.build(rows);
    return JSON.parse(JSON.stringify({ok:true,sessionId:s.id,store:s.store,finance:{invested:finance.invested,recovered:finance.recovered,cashNet:finance.cashNet,latestBalance:finance.latestBalance,latestNet:finance.latestNet,inserted:finance.inserted,paidOut:finance.paidOut,records:finance.records.map(r=>({type:r.type,amount:r.amount,eventId:r.eventId,games:r.games}))},cards:card.cards.map(c=>({store:c.store,cardLabel:c.cardLabel,knownBalance:c.knownBalance,deposits:c.deposits,withdrawals:c.withdrawals,warning:!!c.warning}))}));
   }catch(_e){return {ok:false,reason:'記録を取得できません'}}
  },
@@ -3571,7 +3587,10 @@ window.__p8LedgerApi=Object.freeze({
   if(!Object.hasOwn(window.JissenhyoCard.TYPES,type)||typeof cardLabel!=='string')return {status:'rejected',reason:'記録種別・カード名が不正です'};
   const store=s.store.trim().replace(/\s+/g,' '),label=cardLabel.trim().replace(/\s+/g,' ')||'会員カード';
   if(!store||store.length>120||label.length>60||!Number.isSafeInteger(amount)||amount<0||(type!=='CARD_BALANCE_OBSERVED'&&amount===0))return {status:'rejected',reason:'店舗・カード・枚数が不正です'};
-  const ledger=window.JissenhyoCard.build(view).cards.find(c=>c.key===window.JissenhyoCard.key(store,label));
+  let ledger;
+  const position=stage23Position;
+  try{ledger=window.JissenhyoCard.build(await stage23AuditSnapshot()).cards.find(c=>c.key===window.JissenhyoCard.key(store,label));}catch(_e){return {status:'rejected',reason:'会員カードの記録を取得できません'};}
+  if(position!==stage23Position||active!==s.id||!writer||busy||pending.length||document.hidden||p8JournalRead())return {status:'rejected',reason:'実戦状態が変化しました'};
   if(type==='CARD_WITHDRAWAL'&&ledger?.knownBalance!=null&&amount>ledger.knownBalance)return {status:'rejected',reason:'確認済み残高を超える引出です'};
   try{return await runForD07F([{type,store,cardLabel:label,amount,segmentId:s.segment}]);}catch(_e){return {status:'unknown'}}
  }
