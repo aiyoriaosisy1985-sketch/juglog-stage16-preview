@@ -2645,6 +2645,47 @@ function stage23ReadbackCandidate(prepared,operationId){
   ids.add(e.eventId);return true;
  });
 }
+// Independent startup candidate. Do not install until all synchronous consumers
+// can operate with only the selected session; keep the legacy refresh as fallback.
+function stage23SelectCompactSession(items,preferred){
+ if(!Array.isArray(items)||!items.length)return null;
+ return items.some(x=>x.id===preferred)?preferred:items.at(-1).id;
+}
+function stage23CompactDetailValid(rows,summary,position){
+ if(!summary||!Array.isArray(rows)||!rows.length||!position)return false;
+ const ids=new Set();let last=0;
+ for(const e of rows){
+  if(!e||e.sessionId!==summary.id||typeof e.eventId!=='string'||!e.eventId||ids.has(e.eventId)||
+     !Number.isSafeInteger(e.commitSequence)||e.commitSequence<=last||e.commitSequence>position.sequence)return false;
+  ids.add(e.eventId);last=e.commitSequence;
+ }
+ if(rows.filter(e=>e.type==='SESSION_CREATED').length!==1||!stage23ScopeAudit(rows))return false;
+ const state=replay(rows).get(summary.id);
+ if(!state)return false;
+ const actual=stage23ListRow(state);
+ return Object.keys(actual).every(k=>actual[k]===summary[k]);
+}
+async function stage23ReadCompactStartup(preferred){
+ const list=await stage23ReadIndependentList();
+ if(!list)return null;
+ const {position,items}=list,sessionId=stage23SelectCompactSession(items,preferred);
+ const t=db.transaction(['metadata','events','sessions'],'readonly'),done=txPromise(t);done.catch(()=>{});
+ try{
+  const m=t.objectStore('metadata'),es=t.objectStore('events');
+  const [seq,count,tail,audit,record,rows]=await Promise.all([
+   req(m.get('sequence')),req(es.count()),position.sequence?req(es.index('commitSequence').get(position.sequence)):Promise.resolve(null),
+   req(m.get(STAGE23_SCOPE_KEY)),sessionId?req(t.objectStore('sessions').get(sessionId)):Promise.resolve(null),
+   sessionId?req(es.index('sessionId').getAll(sessionId)):Promise.resolve([])]);
+  await done;
+  if(!stage23HistoryPositionMatches(position,stage23MakePosition(seq?.value??0,count,tail?.eventId||'')))return null;
+  if(!sessionId)return position.count===0?{position,items,sessionId,rows,states:new Map()}:null;
+  if(audit?.value?.version!==1||audit.value.sequence!==position.sequence||audit.value.tailId!==position.tailId)return null;
+  rows.sort((a,b)=>a.commitSequence-b.commitSequence);
+  const summary=items.find(x=>x.id===sessionId),last=rows.at(-1);
+  if(!record||record.revision?.sequence!==last?.commitSequence||record.revision?.eventId!==last?.eventId||!stage23CompactDetailValid(rows,summary,position))return null;
+  return {position,items,sessionId,rows,states:replay(rows)};
+ }catch(_e){try{t.abort()}catch(_){}return null;}
+}
 function stage23ReadbackMatches(saved,prepared,sequence){
  return sameSavedOperation(saved,prepared)&&saved.every((e,i)=>e.commitSequence===sequence+i+1&&e.eventId===prepared[i].eventId);
 }
