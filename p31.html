@@ -3570,11 +3570,23 @@ window.__p8ViewsApi=Object.freeze({
    const items=stage23ListForDisplay();
    return JSON.parse(JSON.stringify(items));
  },
- snapshotFor(sessionId){
+ async snapshotFor(sessionId){
    if(typeof sessionId!=='string'||!sessionId||sessionId.length>256)return {ok:false,reason:'invalid-session-id'};
-   const s=project?.get(sessionId);
-   if(!s)return {ok:false,reason:'session-not-found'};
-   const effective=correctedEvents(stage23SessionRows(sessionId));
+   if(!stage23HasSession(sessionId))return {ok:false,reason:'session-not-found'};
+   const position=stage23Position,generation=stage23HistoryGeneration;
+   let state,rows;
+   try{
+    if(stage23CompactMode&&sessionId!==active){
+     const candidate=await stage23ReadCompactStartup(sessionId);
+     if(!stage23CompactSamePosition(candidate,position)||candidate.sessionId!==sessionId)return {ok:false,reason:'session-detail-unverified'};
+     state=candidate.states.get(sessionId);rows=candidate.rows;
+    }else{
+     rows=await stage23ReadSessionDetail(sessionId);
+     state=project?.get(sessionId);
+    }
+   }catch(_e){return {ok:false,reason:'session-detail-unverified'};}
+   if(!state||position!==stage23Position||generation!==stage23HistoryGeneration)return {ok:false,reason:'session-state-changed'};
+   const s=state,effective=correctedEvents(rows);
    const fmt=e=>({sessionId:e.sessionId,type:e.type,sequence:e.commitSequence??null,bonusType:e.bonusType||null,bonusId:e.bonusId||null,awardedAtCurrentG:e.type==='BONUS_AWARDED'?(e.awardedAtCurrentG??null):null,pendingReview:e.type==='BONUS_AWARDED'?e.pendingReview===true:null,trigger:e.type==='BONUS_AWARDED'?(e.trigger||'不明'):null,triggerVerification:e.type==='BONUS_AWARDED'?(e.triggerVerification||'unknown'):null,delta:e.type==='GAMES_RECORDED'?e.delta:null,measuredBoth:e.type==='GAMES_RECORDED'?e.measuredBoth===true:null,netMedals:e.type==='NET_MEDALS_OBSERVED'?e.amount:null,totalG:e.type==='HALL_SNAPSHOT_RECORDED'?e.totalG:null,bb:e.type==='HALL_SNAPSHOT_RECORDED'?e.bb:null,rb:e.type==='HALL_SNAPSHOT_RECORDED'?e.rb:null,recordedAt:e.recordedAt||null});
    return JSON.parse(JSON.stringify({ok:true,session:{id:s.id,store:s.store,machine:s.machine,number:s.number,date:s.date,status:s.status,personalG:s.g},events:effective.map(fmt)}));
  },

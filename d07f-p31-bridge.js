@@ -968,7 +968,9 @@ let lastViewSignature='';
 let stage23LastViewApi=null,stage23LastViewRevision=null;
 function stage23ShouldSkipSnapshot(api,revision,signature){return !!revision&&api===stage23LastViewApi&&revision===stage23LastViewRevision&&!!signature&&signature!=='NONE';}
 let historyDetailId=null;
-function renderSessionHistory(){
+let stage23HistoryRequestToken=0;
+async function renderSessionHistory(){
+ const token=++stage23HistoryRequestToken;
  const container=document.getElementById('p8-history-content');if(!container)return;
  let api;try{api=frame.contentWindow?.__p8ViewsApi;}catch(_e){}
  if(!api?.listSessions||!api?.snapshotFor){container.textContent='実戦一覧を取得できません。保存機能の接続を確認してください。';return;}
@@ -977,7 +979,9 @@ function renderSessionHistory(){
  sessions.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.id).localeCompare(String(b.id)));
  if(historyDetailId&&!sessions.some(s=>s.id===historyDetailId))historyDetailId=null;
  const chosen=sessions.find(s=>s.id===historyDetailId)||sessions.find(s=>s.isActive)||sessions[0];
- const detail=api.snapshotFor(chosen.id);
+ let detail;
+ try{detail=await api.snapshotFor(chosen.id);}catch(_e){detail={ok:false};}
+ if(token!==stage23HistoryRequestToken||api!==frame.contentWindow?.__p8ViewsApi)return;
  const heading=document.createElement('p');heading.textContent=`保存済み実戦 ${sessions.length}件・選択した実戦の訂正反映済みイベント`;
  const list=document.createElement('div');list.className='p8-history-sessions';
  const historySessionsToggle=document.createElement('button');historySessionsToggle.type='button';historySessionsToggle.className='stage14-history-sessions-toggle';
