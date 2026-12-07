@@ -1,6 +1,26 @@
 (()=>{'use strict';
 // P31 is an internal data engine only. Its legacy display overlay is removed.
 const frame=document.getElementById('p31-frame');
+
+ // Stage23 QA diagnostics: only read on explicit request; no polling or writes.
+ function stage23PerfReport(d){
+  if(!d||!['compact','full'].includes(d.mode))return '診断情報を取得できません。';
+  const fields=[['動作モード',d.mode==='compact'?'コンパクト':'全履歴'],['保持イベント数',d.heldEvents],['全イベント数',d.totalEvents],['実戦数',d.sessionCount],['全履歴再取得',d.full],['コンパクト更新',d.compact],['差分更新',d.append],['新規実戦軽量更新',d.creation],['更新合計',d.refreshes],['最終更新時間（ms）',d.lastMs],['最大更新時間（ms）',d.maxMs]];
+  return fields.map(([k,v])=>k+'：'+(typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ja-JP'):typeof v==='string'?v:'—')).join('\n');
+ }
+ function stage23InstallPerfPanel(){
+  const panel=document.getElementById('panel-settings');
+  if(!panel||document.getElementById('stage23-perf-panel'))return;
+  const section=document.createElement('section');section.id='stage23-perf-panel';section.className='section-card';
+  const h=document.createElement('h2');h.className='section-title';h.textContent='性能診断（工程23）';
+  const note=document.createElement('p');note.className='muted';note.textContent='検証用・読み取り専用。回数はアプリ再読み込みでリセットされます。更新時間は内部更新処理のみで、ボタン操作全体の時間ではありません。';
+  const btn=document.createElement('button');btn.type='button';btn.textContent='性能診断を表示・更新';
+  const report=document.createElement('pre');report.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;margin:12px 0 0';report.setAttribute('role','status');report.setAttribute('aria-live','polite');report.textContent='未取得';
+  btn.addEventListener('click',()=>{try{report.textContent=stage23PerfReport(frame?.contentWindow?.__p8PerfApi?.snapshot());}catch(_e){report.textContent='診断情報を取得できません。';}});
+  section.append(h,note,btn,report);panel.append(section);
+ }
+ stage23InstallPerfPanel();
+
 const status=document.getElementById('p31-connection');
 // UI confirmations must be owned by D07F, never triggered through hidden P31 buttons.
 const directRoles={grapeBtn:'grape',cherryBtn:'cherry'};
