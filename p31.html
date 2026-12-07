@@ -2176,7 +2176,7 @@ function stage23DerivedRecords(rows,onlyId=null,verifiedStates=null){
   if(onlyId!==null&&sessionId!==onlyId)continue;
   const tail=lastBySession.get(sessionId);
   const revision={version:1,sequence:tail.commitSequence,eventId:tail.eventId};
-  const summary={sessionId,revision,store:state.store,machine:state.machine,number:state.number,date:state.date,status:state.status,g:state.g,current:state.current,grape:state.grape,cherry:state.cherry,bb:state.bonuses.filter(b=>b.bonusType==='BB').length,rb:state.bonuses.filter(b=>b.bonusType==='RB').length};
+  const summary={sessionId,revision,store:state.store,machine:state.machine,number:state.number,date:state.date,status:state.status,g:state.g,current:state.current,grape:state.grape,cherry:state.cherry,bb:state.bonuses.filter(b=>b.bonusType==='BB').length,rb:state.bonuses.filter(b=>b.bonusType==='RB').length,listVersion:2,confirmedBB:state.bonuses.filter(b=>b.bonusType==='BB'&&!b.pendingReview).length,confirmedRB:state.bonuses.filter(b=>b.bonusType==='RB'&&!b.pendingReview).length};
   result.push({summary,projection:{sessionId,revision,state}});
  }
  return result;
@@ -2228,6 +2228,26 @@ function stage23CompactList(summaries,states,rows){
  }
  return items;
 }
+// Compact summary decoder; legacy or malformed rows require authoritative replay.
+function stage23DecodeList(summaries,position){
+ const ids=new Set(),sequences=new Set(),items=[];
+ if(!Array.isArray(summaries)||!position||summaries.length>position.count)return null;
+ let max=0,tailId='';
+ for(const s of summaries){
+  const r=s?.revision;
+  if(!s||s.listVersion!==2||typeof s.sessionId!=='string'||!s.sessionId||ids.has(s.sessionId)||
+     r?.version!==1||!Number.isSafeInteger(r.sequence)||r.sequence<1||r.sequence>position.sequence||
+     sequences.has(r.sequence)||typeof r.eventId!=='string'||!r.eventId||
+     !['ACTIVE','PAUSED','CLOSED_PENDING','CLOSED_CONFIRMED'].includes(s.status)||
+     ![s.g,s.bb,s.rb,s.confirmedBB,s.confirmedRB].every(n=>Number.isSafeInteger(n)&&n>=0)||
+     s.confirmedBB>s.bb||s.confirmedRB>s.rb)return null;
+  ids.add(s.sessionId);sequences.add(r.sequence);
+  if(r.sequence>max){max=r.sequence;tailId=r.eventId;}
+  items.push({id:s.sessionId,store:s.store,machine:s.machine,number:s.number,date:s.date,status:s.status,personalG:s.g,bb:s.confirmedBB,rb:s.confirmedRB});
+ }
+ if(max!==position.sequence||tailId!==position.tailId)return null;
+ return items;
+}
 async function stage23LoadVerifiedList(){
  const source=project,rows=view,position=stage23Position,generation=stage23HistoryGeneration;
  let items=null;
@@ -2236,7 +2256,17 @@ async function stage23LoadVerifiedList(){
   const m=t.objectStore('metadata'),es=t.objectStore('events');
   const [summaries,seq,count,tail]=await Promise.all([req(t.objectStore('sessions').getAll()),req(m.get('sequence')),req(es.count()),position.sequence?req(es.index('commitSequence').get(position.sequence)):Promise.resolve(null)]);
   await done;
-  if((seq?.value??0)===position.sequence&&count===position.count&&(tail?.eventId||'')===position.tailId)items=stage23CompactList(summaries,source,rows);
+  if((seq?.value??0)===position.sequence&&count===position.count&&(tail?.eventId||'')===position.tailId){
+   const compact=stage23DecodeList(summaries,position);
+   // During transition, keep exact comparison with the authoritative in-memory replay.
+   // Do not use an unverified summary to authorize a write.
+   if(compact&&compact.length===source.size){
+    const byId=new Map(compact.map(x=>[x.id,x]));
+    const expected=Array.from(source.values(),stage23ListRow);
+    if(expected.every(x=>{const item=byId.get(x.id);return item&&Object.keys(x).every(k=>x[k]===item[k]);}))items=expected.map(x=>byId.get(x.id));
+   }
+   if(!items)items=stage23CompactList(summaries,source,rows);
+  }
  }catch(_e){/* derived data is optional; authoritative replay remains available */}
  if(project!==source||view!==rows||stage23Position!==position||stage23HistoryGeneration!==generation)return;
  stage23ListSource=source;
