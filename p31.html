@@ -2041,7 +2041,8 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  validateStage19Award(committed,all,persistedSessions);
  validateStage19BonusAction(committed,all,persistedSessions);
  const additions=all.map((e,i)=>({...e,commitSequence:last+i+1}));
- const scopeSafe=(scoped&&stage23ScopeCandidate(all,operationId))||stage23ScopeAudit(committed.concat(additions));
+ // A scoped audit extends the already verified global prefix; never certify a partial history without that prefix.
+ const scopeSafe=scoped?stage23ScopeAudit(committed.concat(additions)):stage23ScopeAudit(committed.concat(additions));
  if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
  else m.delete(STAGE23_SCOPE_KEY);
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
@@ -2061,12 +2062,16 @@ function stage23SameRecord(a,b){
 let stage23HistoryGeneration=0;
 // Scoped receipt only for the exact audited, durably read-back append.
 let stage23ScopedReceipt=null;
-function stage23ReceiptRows(last){
+async function stage23ReceiptRows(last){
  const proof=stage23ScopedReceipt;
  if(proof&&proof.view===view&&proof.generation===stage23HistoryGeneration&&
     proof.operationId===last.operationId&&stage23ReadbackCandidate(last.prepared,last.operationId)&&
     sameSavedOperation(proof.events,last.prepared)&&view.at(-1)===proof.events.at(-1)){
   return stage23SessionRows(proof.events[0].sessionId);
+ }
+ if(stage23CompactMode){
+  if(stage23ReadbackCandidate(last.prepared,last.operationId)&&last.prepared[0].sessionId===active)return view;
+  return stage23AuditSnapshot();
  }
  return view;
 }
@@ -2675,6 +2680,8 @@ function stage23InstallCompact(candidate){
 function stage23HasSession(id){
  return stage23CompactMode?stage23ListRows.some(x=>x.id===id):!!project?.has(id);
 }
+// The global tail may belong to another session. An absent local tail must fail closed.
+function stage23CompactTail(){return view.at(-1)?.eventId===stage23Position.tailId?view.at(-1):null;}
 function stage23CompactSamePosition(candidate,position){
  return !!candidate&&stage23HistoryPositionMatches(candidate.position,position);
 }
@@ -2719,7 +2726,8 @@ function stage23ReadbackMatches(saved,prepared,sequence){
 async function stage23RefreshAfterAppend(prepared,operationId){
  if(!project||!stage23ReadbackCandidate(prepared,operationId))return false;
  const position=stage23Position,sequence=position.sequence,snapshot=view,generation=stage23HistoryGeneration;
- if(stage23CompactMode||sequence!==view.length)return false;
+ if(stage23CompactMode&&prepared[0].sessionId!==active)return false;
+ if(!stage23CompactMode&&sequence!==view.length)return false;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
  done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
@@ -2743,7 +2751,12 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  if(!next||!project.has(sid))return false;
  const nextProject=new Map(project);nextProject.set(sid,next);
  const nextPosition=stage23MakePosition(expected,count,tail.eventId);
- for(const e of saved)view.push(e);
+ if(stage23CompactMode){
+  const item=stage23ListRow(next);
+  stage23ListRows=stage23ListRows.map(x=>x.id===sid?item:x);
+  stage23ListSource=nextProject;
+  view=rows;
+ }else for(const e of saved)view.push(e);
  stage23SessionRows.source=view;stage23SessionRows.index=new Map([[sid,rows]]);
  stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
  stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=true;
@@ -3525,7 +3538,7 @@ window.__p8ReconcileApi=Object.freeze({
   const result=await classify(db,[{operationId:last.operationId,prepared:last.prepared}]);
   // This projection inspection only reads the last successfully refreshed in-memory event list.
   // A committed IndexedDB event and a visible/effective event are deliberately separate claims.
-  const receiptRows=stage23ReceiptRows(last);
+  const receiptRows=await stage23ReceiptRows(last);
   const {expectedIds,displayed,effectiveIds}=stage23ReceiptProjection(receiptRows,last.prepared);
   const projection=displayed.length===0?'not-in-memory-view':
     displayed.length!==expectedIds.size?'partial-in-memory-view':
@@ -3615,7 +3628,7 @@ window.__p8CorrectionApi=Object.freeze({
     const rows=relevant.filter(e=>allowed.has(e.type)).slice().reverse().map(e=>{
       const action=cancelled.has(e.eventId)?'restore':'cancel';
       let reason='';
-      try{validateCorrectionDependencies(view,[{type:action==='cancel'?'EVENT_CANCELLED':'EVENT_RESTORED',targetEventId:e.eventId,sessionId:active}]);}
+      try{validateCorrectionDependencies(view,[{type:action==='cancel'?'EVENT_CANCELLED':'EVENT_RESTORED',targetEventId:e.eventId,sessionId:active}],project,stage23CompactMode?stage23CompactTail():undefined);}
       catch(err){reason=err?.message||'依存関係を確認できません';}
       return Object.freeze({sequence:e.commitSequence,description:nice(e),action,eligible:ready&&!reason,reason:!ready?'実戦・入力権限・保存状態を確認してください':reason});
     });
@@ -3631,7 +3644,7 @@ window.__p8CorrectionApi=Object.freeze({
     if(!target)return Object.freeze({status:'rejected',reason:'訂正対象が見つかりません'});
     const type=action==='cancel'?'EVENT_CANCELLED':'EVENT_RESTORED';
     try{
-      validateCorrectionDependencies(view,[{type,targetEventId:target.eventId,sessionId:active}]);
+      validateCorrectionDependencies(view,[{type,targetEventId:target.eventId,sessionId:active}],project,stage23CompactMode?stage23CompactTail():undefined);
       return await runForD07F([{type,targetEventId:target.eventId}]);
     }catch(err){return Object.freeze({status:'rejected',reason:err?.message||'訂正条件を満たしません'});}
   }
