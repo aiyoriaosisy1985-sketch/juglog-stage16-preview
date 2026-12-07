@@ -2042,7 +2042,7 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  validateStage19BonusAction(committed,all,persistedSessions);
  const additions=all.map((e,i)=>({...e,commitSequence:last+i+1}));
  // A scoped audit extends the already verified global prefix; never certify a partial history without that prefix.
- const scopeSafe=scoped?stage23ScopeAudit(committed.concat(additions)):stage23ScopeAudit(committed.concat(additions));
+ const scopeSafe=stage23ScopeAudit(committed.concat(additions));
  if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
  else m.delete(STAGE23_SCOPE_KEY);
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
@@ -2763,8 +2763,21 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,events:saved};
  return true;
 }
+// Compact refresh is intentionally excluded for pending operations: their
+// recovery must retain the full authoritative reconciliation fallback.
+function stage23CanCompactRefresh(prepared,hasPending,hasJournal){
+ return !prepared&&!hasPending&&!hasJournal;
+}
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;stage23CompactMode=false;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
+ let updated=!!prepared&&await stage23RefreshAfterAppend(prepared,operationId);
+ if(!updated&&stage23CanCompactRefresh(prepared,pending.length,!!p8JournalRead())){
+  const before=stage23HistoryGeneration,selected=active;
+  const candidate=await stage23ReadCompactStartup(selected);
+  if(candidate&&before===stage23HistoryGeneration&&active===selected&&!pending.length&&!p8JournalRead()){
+   stage23InstallCompact(candidate);updated=true;
+  }
+ }
+ if(!updated){stage23ScopedReceipt=null;stage23CompactMode=false;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 // Recovery may reuse the verified scoped append path only for an exact next operation.
