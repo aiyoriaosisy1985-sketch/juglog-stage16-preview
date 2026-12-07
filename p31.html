@@ -2334,6 +2334,10 @@ function stage23MigrationRowsValid(rows,sequence,count,tailId){
  }
  return (rows.at(-1)?.eventId||'')===tailId&&stage23ScopeAudit(rows);
 }
+function stage23MigrationReady(manifest,summaries,position,audit){
+ return stage23ListManifestMatches(manifest,summaries,position)&&
+  (position.count===0||(audit?.version===1&&audit.sequence===position.sequence&&audit.tailId===position.tailId));
+}
 async function stage23MigrateList(){
  if(!writer||!epoch||document.hidden||!db||pending.length||p8JournalRead())return false;
  let t,done;
@@ -2341,20 +2345,22 @@ async function stage23MigrateList(){
   t=db.transaction(['metadata','events','sessions','projections'],'readwrite');
   done=txPromise(t);done.catch(()=>{});
   const m=t.objectStore('metadata'),es=t.objectStore('events');
-  const [leaseRec,seqRec,count,summaries,manifestRec]=await Promise.all([
+  const [leaseRec,seqRec,count,summaries,manifestRec,auditRec]=await Promise.all([
    req(m.get('lease')),req(m.get('sequence')),req(es.count()),
-   req(t.objectStore('sessions').getAll()),req(m.get(STAGE23_LIST_MANIFEST_KEY))]);
+   req(t.objectStore('sessions').getAll()),req(m.get(STAGE23_LIST_MANIFEST_KEY)),req(m.get(STAGE23_SCOPE_KEY))]);
   const lease=leaseRec?.value,sequence=seqRec?.value??0;
   if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<=Date.now()||document.hidden||!writer){await done;return false;}
   const tail=sequence?await req(es.index('commitSequence').get(sequence)):null;
   const position=stage23MakePosition(sequence,count,tail?.eventId||'');
-  if(stage23ListManifestMatches(manifestRec?.value,summaries,position)){await done;return true;}
+  if(stage23MigrationReady(manifestRec?.value,summaries,position,auditRec?.value)){await done;return true;}
   const rows=(await req(es.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
   if(!stage23MigrationRowsValid(rows,sequence,count,position.tailId)||!writer||document.hidden||lease.expiresAt<=Date.now()||lease.epoch!==epoch){await done;return false;}
   stage23WriteDerived(t,rows,null);
+  if(rows.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence,tailId:position.tailId}});
+  else m.delete(STAGE23_SCOPE_KEY);
   await done;
   const verified=await stage23ReadIndependentList();
-  return !!verified&&verified.position.sequence===sequence&&verified.position.tailId===position.tailId;
+  return !!verified&&verified.position.sequence===sequence&&verified.position.tailId===position.tailId&&(!rows.length||!!await stage23ReadCompactStartup(active));
  }catch(_e){if(t)try{t.abort()}catch(_){}if(done)try{await done}catch(_){}return false;}
 }
 async function stage23LoadVerifiedList(){
