@@ -2045,7 +2045,8 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
  else m.delete(STAGE23_SCOPE_KEY);
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
- stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates);
+ const listBasis=scoped?await stage23ReadListBasis(t,last,tail?.eventId||''):null;
+ stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates,listBasis);
  additions.forEach(e=>store.add(e));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}throw e}}
 // Fast path for identical plain scalar records; retain exact JSON comparison otherwise.
 function stage23SameRecord(a,b){
@@ -2218,7 +2219,21 @@ async function stage23ReadIndependentList(){
   return {position,items:stage23DecodeList(summaries,position)};
  }catch(_e){try{t.abort()}catch(_){}return null;}
 }
-function stage23WriteDerived(t,rows,onlyId,verifiedStates=null){
+function stage23AdvanceListManifest(previous,summaries,before,after,onlyId,replacement){
+ if(!stage23ListManifestMatches(previous,summaries,before)||!replacement||replacement.sessionId!==onlyId||
+    !summaries.some(x=>x.sessionId===onlyId)||after.sequence<=before.sequence||
+    after.count-before.count!==after.sequence-before.sequence||
+    replacement.revision?.sequence!==after.sequence||replacement.revision?.eventId!==after.tailId)return null;
+ return stage23ListManifest(summaries.map(x=>x.sessionId===onlyId?replacement:x),after);
+}
+async function stage23ReadListBasis(t,sequence,tailId){
+ const m=t.objectStore('metadata'),es=t.objectStore('events');
+ const [manifest,summaries,count]=await Promise.all([req(m.get(STAGE23_LIST_MANIFEST_KEY)),req(t.objectStore('sessions').getAll()),req(es.count())]);
+ if(count!==sequence)return null;
+ const position=stage23MakePosition(sequence,count,tailId);
+ return stage23ListManifestMatches(manifest?.value,summaries,position)?{manifest:manifest.value,summaries,position}:null;
+}
+function stage23WriteDerived(t,rows,onlyId,verifiedStates=null,listBasis=null){
  const summaries=t.objectStore('sessions'),projections=t.objectStore('projections');
  const records=stage23DerivedRecords(rows,onlyId,verifiedStates);
  const metadata=t.objectStore('metadata');
@@ -2231,6 +2246,10 @@ function stage23WriteDerived(t,rows,onlyId,verifiedStates=null){
  if(onlyId===null){
   const tail=rows.at(-1),position=stage23MakePosition(tail?.commitSequence??0,rows.length,tail?.eventId||'');
   const manifest=stage23ListManifest(records.map(x=>x.summary),position);
+  if(manifest)metadata.put({key:STAGE23_LIST_MANIFEST_KEY,value:manifest});
+ }else if(listBasis&&records.length===1){
+  const tail=rows.at(-1),position=stage23MakePosition(tail.commitSequence,tail.commitSequence,tail.eventId);
+  const manifest=stage23AdvanceListManifest(listBasis.manifest,listBasis.summaries,listBasis.position,position,onlyId,records[0].summary);
   if(manifest)metadata.put({key:STAGE23_LIST_MANIFEST_KEY,value:manifest});
  }
 }
