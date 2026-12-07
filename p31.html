@@ -2729,9 +2729,9 @@ function stage23CompactDetailValid(rows,summary,position){
  const actual=stage23ListRow(state);
  return Object.keys(actual).every(k=>actual[k]===summary[k]);
 }
-async function stage23ReadCompactStartup(preferred){
+async function stage23ReadCompactStartup(preferred,diagnose=()=>{}){
  const list=await stage23ReadIndependentList();
- if(!list)return null;
+ if(!list){diagnose('list-unverified');return null;}
  const {position,items}=list,sessionId=stage23SelectCompactSession(items,preferred);
  const t=db.transaction(['metadata','events','sessions'],'readonly'),done=txPromise(t);done.catch(()=>{});
  try{
@@ -2741,14 +2741,14 @@ async function stage23ReadCompactStartup(preferred){
    req(m.get(STAGE23_SCOPE_KEY)),sessionId?req(t.objectStore('sessions').get(sessionId)):Promise.resolve(null),
    sessionId?req(es.index('sessionId').getAll(sessionId)):Promise.resolve([])]);
   await done;
-  if(!stage23HistoryPositionMatches(position,stage23MakePosition(seq?.value??0,count,tail?.eventId||'')))return null;
+  if(!stage23HistoryPositionMatches(position,stage23MakePosition(seq?.value??0,count,tail?.eventId||''))){diagnose('position-changed');return null;}
   if(!sessionId)return position.count===0?{position,items,sessionId,rows,states:new Map()}:null;
-  if(audit?.value?.version!==1||audit.value.sequence!==position.sequence||audit.value.tailId!==position.tailId)return null;
+  if(audit?.value?.version!==1||audit.value.sequence!==position.sequence||audit.value.tailId!==position.tailId){diagnose('scope-audit-unverified');return null;}
   rows.sort((a,b)=>a.commitSequence-b.commitSequence);
   const summary=items.find(x=>x.id===sessionId),last=rows.at(-1);
-  if(!record||record.revision?.sequence!==last?.commitSequence||record.revision?.eventId!==last?.eventId||!stage23CompactDetailValid(rows,summary,position))return null;
+  if(!record||record.revision?.sequence!==last?.commitSequence||record.revision?.eventId!==last?.eventId||!stage23CompactDetailValid(rows,summary,position)){diagnose('detail-unverified');return null;}
   return {position,items,sessionId,rows,states:replay(rows)};
- }catch(_e){try{t.abort()}catch(_){}return null;}
+ }catch(_e){try{t.abort()}catch(_){}diagnose('detail-read-error');return null;}
 }
 function stage23ReadbackMatches(saved,prepared,sequence){
  return sameSavedOperation(saved,prepared)&&saved.every((e,i)=>e.commitSequence===sequence+i+1&&e.eventId===prepared[i].eventId);
@@ -2824,6 +2824,8 @@ function stage23CanCompactRefresh(prepared,hasPending,hasJournal){
 }
 // Bounded in-memory counters, no event payloads, no extra persistence.
 const stage23Perf={refreshes:0,full:0,compact:0,append:0,creation:0,lastMs:0,maxMs:0};
+const stage23FallbackCounts=Object.create(null);
+function stage23RecordFallback(reason){stage23FallbackCounts[reason]=(stage23FallbackCounts[reason]||0)+1;}
 const stage23OperationSamples=new Map();
 function stage23RecordOperation(items,elapsed){
  const key=items.map(e=>e.type).join('+');
@@ -2838,10 +2840,10 @@ function stage23OperationStats(){
   return {type,n,median:Math.round((sorted[Math.floor((n-1)/2)]+sorted[Math.floor(n/2)])/2),p95:Math.round(sorted[Math.ceil(n*.95)-1]),max:Math.round(sorted[n-1])};
  });
 }
-window.__p8PerfApi=Object.freeze({snapshot(){return Object.freeze({...stage23Perf,operations:stage23OperationStats(),mode:stage23CompactMode?'compact':'full',heldEvents:view.length,totalEvents:stage23Position.count,sessionCount:stage23ListForDisplay().length});}});
+window.__p8PerfApi=Object.freeze({snapshot(){return Object.freeze({...stage23Perf,fallbackReasons:{...stage23FallbackCounts},operations:stage23OperationStats(),mode:stage23CompactMode?'compact':'full',heldEvents:view.length,totalEvents:stage23Position.count,sessionCount:stage23ListForDisplay().length});}});
 async function refresh(prepared=null,operationId=null){
  const started=performance.now();stage23Perf.refreshes++;
- let updated=false;
+ let updated=false,reason=prepared?'append-readback-unverified':'pending-or-journal';
  if(prepared){
   updated=await stage23RefreshCreation(prepared,operationId);
   if(updated)stage23Perf.creation++;
@@ -2849,12 +2851,13 @@ async function refresh(prepared=null,operationId=null){
  }
  if(!updated&&stage23CanCompactRefresh(prepared,pending.length,!!p8JournalRead())){
   const before=stage23HistoryGeneration,selected=active;
-  const candidate=await stage23ReadCompactStartup(selected);
+  reason='compact-state-changed';
+  const candidate=await stage23ReadCompactStartup(selected,r=>{reason=r;});
   if(candidate&&before===stage23HistoryGeneration&&active===selected&&!pending.length&&!p8JournalRead()){
    stage23InstallCompact(candidate);updated=true;stage23Perf.compact++;
   }
  }
- if(!updated){stage23Perf.full++;stage23ScopedReceipt=null;stage23CompactMode=false;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
+ if(!updated){stage23Perf.full++;stage23RecordFallback(reason);stage23ScopedReceipt=null;stage23CompactMode=false;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render();stage23Perf.lastMs=Math.round(performance.now()-started);stage23Perf.maxMs=Math.max(stage23Perf.maxMs,stage23Perf.lastMs);
 }
 // Recovery may reuse the verified scoped append path only for an exact next operation.
