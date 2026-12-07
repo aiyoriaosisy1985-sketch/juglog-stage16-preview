@@ -2045,16 +2045,17 @@ function stage23ScopeAudit(history){
  }
  return true;
 }
-async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOnly=false){if(!writer)throw Error('閲覧専用です。設定画面で入力権限を確認してください。');const all=prepared||items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let t;try{t=db.transaction(['metadata','events','sessions','projections'],'readwrite');const m=t.objectStore('metadata'),store=t.objectStore('events');const lease=(await req(m.get('lease')))?.value;if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<Date.now())throw Error('入力権限が失効しました');const existing=await req(store.index('operationId').getAll(operationId));if(existing.length){if(!sameSavedOperation(existing,all))throw Error('保存済み操作IDとイベント内容が一致しません');await txPromise(t);return existing;}if(verifyOnly)throw Error('保存済み操作が見つかりません。再送しません');const last=(await req(m.get('sequence')))?.value||0;
+async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOnly=false){if(!writer)throw Error('閲覧専用です。設定画面で入力権限を確認してください。');const all=prepared||items.map(x=>({...x,eventId:UID(),operationId,recordedAt:new Date().toISOString(),sessionId:x.sessionId??active}));let t;try{t=db.transaction(['metadata','events','sessions','projections'],'readwrite');const m=t.objectStore('metadata'),store=t.objectStore('events');const [leaseRecord,existing,sequenceRecord,auditRecord]=await Promise.all([req(m.get('lease')),req(store.index('operationId').getAll(operationId)),req(m.get('sequence')),req(m.get(STAGE23_SCOPE_KEY))]);const lease=leaseRecord?.value;if(!lease||lease.ownerId!==clientId||lease.epoch!==epoch||lease.expiresAt<Date.now())throw Error('入力権限が失効しました');if(existing.length){if(!sameSavedOperation(existing,all))throw Error('保存済み操作IDとイベント内容が一致しません');await txPromise(t);return existing;}if(verifyOnly)throw Error('保存済み操作が見つかりません。再送しません');const last=sequenceRecord?.value||0;
  // P15: all committed events and dependency states are read in this same readwrite transaction.
  // The existing lease and operation-id checks above stay authoritative.
  if(!Number.isSafeInteger(last)||last<0||!Number.isSafeInteger(last+all.length))throw Error('保存連番が不正です');
- const audit=(await req(m.get(STAGE23_SCOPE_KEY)))?.value;
+ const audit=auditRecord?.value;
  const tail=last?await req(store.index('commitSequence').get(last)):null;
  if(last&&!tail)throw Error('末尾イベントを照合できません');
  if(!stage23AnchorMatches(anchor,operationId,all,last,tail?.eventId||''))throw Error('受付時の保存位置または内容が一致しません。再登録せず確認してください。');
  const scoped=(stage23WriteScopeCandidate(all,operationId)||stage23CreationCandidate(all,operationId))&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
- const committed=(await req(scoped?store.index('sessionId').getAll(all[0].sessionId):store.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
+ const [committedRows,listBasis]=await Promise.all([req(scoped?store.index('sessionId').getAll(all[0].sessionId):store.getAll()),scoped?stage23ReadListBasis(t,last,tail?.eventId||''):Promise.resolve(null)]);
+ const committed=committedRows.sort((a,b)=>a.commitSequence-b.commitSequence);
  // Replay persisted state only once for all safety validators.
  const persistedSessions=replay(committed);
  validateCorrectionDependencies(committed,all,persistedSessions,tail);
@@ -2069,7 +2070,6 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
  else m.delete(STAGE23_SCOPE_KEY);
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
- const listBasis=scoped?await stage23ReadListBasis(t,last,tail?.eventId||''):null;
  stage23WriteDerived(t,committed.concat(additions),scoped?all[0].sessionId:null,derivedStates,listBasis);
  additions.forEach(e=>store.add(e));m.put({key:'sequence',value:last+all.length});await txPromise(t);return all}catch(e){if(t){try{t.abort()}catch(_abortError){/* already finished; preserve original failure */}}throw e}}
 // Fast path for identical plain scalar records; retain exact JSON comparison otherwise.
