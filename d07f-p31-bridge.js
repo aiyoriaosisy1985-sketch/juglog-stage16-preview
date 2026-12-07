@@ -1123,7 +1123,27 @@ async function renderSessionHistory(){
  container.replaceChildren(heading,list,...(sessions.length>3?[historySessionsToggle]:[]),actions,corrections,detailTitle,info,...(collapsed?[eventToggle]:[]),ol);
 }
 
+let stage23DataTabKey='';
+function stage23VisibleDataTab(){
+ if(document.hidden)return '';
+ for(const key of ['guess','graph','history']){
+  const panel=document.getElementById('panel-'+key);
+  if(panel&&!panel.hidden)return key;
+ }
+ return '';
+}
 function syncDataTabs(){
+ const tab=stage23VisibleDataTab();
+ if(!tab){stage23DataTabKey='';stage23HistoryDirty=true;return;}
+ if(tab!==stage23DataTabKey){stage23DataTabKey=tab;lastViewSignature='';}
+ if(tab==='history'){
+  const api=frame.contentWindow?.__p8ViewsApi,revision=api?.revision?.();
+  if(stage23HistoryDirty||api!==stage23LastViewApi||revision!==stage23LastViewRevision){
+   stage23LastViewApi=api;stage23LastViewRevision=revision;
+   void renderSessionHistory();
+  }
+  return;
+ }
  const guess=document.getElementById('p8-guess-summary'),graph=document.getElementById('p8-graph-content'),history=document.getElementById('p8-history-content');
  if(!guess||!graph||!history)return;
  let api,revision,snapshot;try{api=frame.contentWindow?.__p8ViewsApi;revision=api?.revision?.();if(stage23ShouldSkipSnapshot(api,revision,lastViewSignature)){if(stage23HistoryDirty&&stage23HistoryVisible())void renderSessionHistory();return;}snapshot=api?.snapshot();}catch(_e){}
@@ -1134,6 +1154,7 @@ function syncDataTabs(){
  }
  const signature=JSON.stringify(snapshot);if(signature===lastViewSignature){if(api!==stage23LastViewApi||revision!==stage23LastViewRevision)renderSessionHistory();stage23LastViewApi=api;stage23LastViewRevision=revision;return;}
  const s=snapshot.session,ev=snapshot.events;
+ if(tab==='guess'){
  const rate=(count)=>s.personalG>0&&!s.hasUnmeasuredG&&s.measuredG===s.personalG&&count>0?'1/'+(s.measuredG/count).toFixed(2):'—';
  guess.innerHTML=`<p class="p8-provenance">データ元：選択中の実戦／確定記録</p><div class="p8-data-grid"><div>本人G<strong>${esc(s.personalG)}</strong></div><div>BB / RB<strong>${esc(s.bb)} / ${esc(s.rb)}</strong></div><div>ぶどう<strong>${esc(s.grape)}　${esc(rate(s.grape))}</strong></div><div>チェリー<strong>${esc(s.cherry)}　${esc(rate(s.cherry))}</strong></div></div><p>小役実測G：${esc(s.measuredG)} ／ 本人G：${esc(s.personalG)}</p><p>小役確率：${s.hasUnmeasuredG||s.measuredG!==s.personalG?'全ゲーム実測条件を満たさないため未算出':'全ゲーム実測時のみ算出'}</p><p class="p8-provenance">BB・RB限定の参考推測と、小役を含む暫定参考推測は別々に表示します。ぶどうは全ゲーム実測などの条件を満たす場合のみ使用し、チェリーは選択時のみ総合参考推測に使用します。</p>`;
 
@@ -1210,7 +1231,9 @@ function syncDataTabs(){
   if(combined?.ok){guess.append(section);}else{guess.append(guessSection);}
  }
 
+ }
  // Legacy personal-only estimate intentionally omitted from the normal view; underlying data remains unchanged.
+ if(tab==='graph'){
 
  // Use the same confirmed-bonus rule as the P31 projection. A pending award
  // is counted only if its BONUS_REVIEW_CONFIRMED event is effective.
@@ -1230,16 +1253,23 @@ function syncDataTabs(){
   const line=(k)=>'0,'+height+' '+steps.map((p,i)=>`${Math.round(offset+(i+1)*step)},${Math.round(height-p[k]/max*(height-18))}`).join(' ');
   graph.innerHTML=`<div class="p8-data-grid"><div>BB<strong>${bb}</strong></div><div>RB<strong>${rb}</strong></div></div><svg role="img" aria-label="確定済み当選イベント順の累積BBとRB" viewBox="0 0 320 150" width="100%" height="160" preserveAspectRatio="xMidYMid meet"><polyline fill="none" stroke="#ff7296" stroke-width="3" points="${line('bb')}"/><polyline fill="none" stroke="#73c9ff" stroke-width="3" points="${line('rb')}"/></svg><p>ピンク：BB ／ 水色：RB ／ 確定${steps.length}件${pending?' ／ 保留'+pending+'件除外':''}</p>`;
  }
- const labels={SESSION_CREATED:'実戦開始',SEGMENT_STARTED:'区間開始',GAMES_RECORDED:'G数追加',GRAPE_COUNTED:'ぶどう',CHERRY_COUNTED:'チェリー',BONUS_AWARDED:'ボーナス当選',BONUS_COMPLETED:'ボーナス終了',HALL_SNAPSHOT_RECORDED:'ホール観測',SESSION_PAUSED:'一時中断',SESSION_RESUMED:'再開',SESSION_CLOSED_PENDING:'終了申請',SESSION_CLOSED_CONFIRMED:'終了確定',BONUS_REVIEW_CONFIRMED:'当選契機確認'};
- const recent=ev.slice(-20).reverse();
- renderSessionHistory();
+ }
  lastViewSignature=signature;stage23LastViewApi=api;stage23LastViewRevision=revision;
 }
 frame.addEventListener('load',()=>{lastViewSignature='';stage23LastViewApi=null;stage23LastViewRevision=null;stage23SessionOptionsSignature=null;populateSessionSelect();sync();syncDataTabs();});
 syncCompletion();
 // Refresh history when its tab becomes visible, not on every count in Play.
 const stage23HistoryPanel=document.getElementById('panel-history');
-if(stage23HistoryPanel&&typeof MutationObserver==='function')new MutationObserver(()=>{if(stage23HistoryVisible()){if(stage23HistoryDirty)void renderSessionHistory();}else{stage23HistoryRequestToken++;stage23HistoryDirty=true;}}).observe(stage23HistoryPanel,{attributes:true,attributeFilter:['hidden']});
+if(typeof MutationObserver==='function'){
+ const observer=new MutationObserver(()=>{
+  if(!stage23HistoryVisible()){stage23HistoryRequestToken++;stage23HistoryDirty=true;}
+  syncDataTabs();
+ });
+ for(const key of ['play','guess','graph','history','settings']){
+  const panel=document.getElementById('panel-'+key);
+  if(panel)observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+ }
+}
 setInterval(()=>{if(!document.hidden){sync();syncDataTabs();updateDirectButtons();}},1200);
 // Stage23: resume visible presentation promptly without changing save or lease logic.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){populateSessionSelect();sync();syncDataTabs();updateDirectButtons();}});
