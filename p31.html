@@ -1886,7 +1886,7 @@ async function prepareLeaseForWrite(){
 async function releaseLease(){if(!db||!writer||pending.length||busy)return;try{const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),p=(await req(s.get('lease')))?.value;if(p?.ownerId===clientId&&p.epoch===epoch){p.expiresAt=0;p.updatedAt=Date.now();s.put({key:'lease',value:p})}await txPromise(t)}catch{}}
 
 // P15: validate cancellation/restore against the committed history inside the write transaction.
-function validateCorrectionDependencies(history, upcoming, persistedSessionsSnapshot){
+function validateCorrectionDependencies(history, upcoming, persistedSessionsSnapshot, globalTail=undefined){
  const corrections=upcoming.filter(e=>['EVENT_CANCELLED','EVENT_RESTORED'].includes(e.type));
  // Normal gameplay has no correction dependency to validate; avoid sorting and replaying all history.
  if(corrections.length===0)return true;
@@ -1920,7 +1920,7 @@ function validateCorrectionDependencies(history, upcoming, persistedSessionsSnap
    if(hasEffectiveCompletion)throw Error('消化完了に依存する保留確認は取り消せません');
   }
   if(target.type==='BONUS_COMPLETED'){
-   const tail=ordered.at(-1);
+   const tail=globalTail===undefined?ordered.at(-1):globalTail;
    if(e.type==='EVENT_CANCELLED'&&tail?.eventId!==target.eventId)throw Error('消化完了後に別の操作があるため訂正できません');
    if(e.type==='EVENT_RESTORED'&&(tail?.type!=='EVENT_CANCELLED'||tail.targetEventId!==target.eventId||tail.sessionId!==target.sessionId))throw Error('消化完了の取消後に別の操作があるため復元できません');
   }
@@ -2003,6 +2003,13 @@ function stage23ScopeCandidate(all,operationId){
   !Object.keys(e).some(k=>k.startsWith('stage19')||k.startsWith('stage14')&&k!=='stage14ExpectedCurrent')&&
   (e.type!=='GAMES_RECORDED'||Number.isSafeInteger(e.delta)&&e.delta>0);
 }
+// Conservative write scope: all events must belong to one session and use audited types.
+function stage23WriteScopeCandidate(all,operationId){
+ if(stage23ScopeCandidate(all,operationId))return true;
+ if(!stage23ReadbackCandidate(all,operationId))return false;
+ const types=new Set(['CURRENT_G_BASELINE','GAMES_RECORDED','BONUS_AWARDED','BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED','SESSION_PAUSED','SESSION_RESUMED','SEGMENT_STARTED','SESSION_CLOSED_PENDING','SESSION_CLOSED_CONFIRMED','EVENT_CANCELLED','EVENT_RESTORED']);
+ return all.every(e=>types.has(e.type));
+}
 function stage23ScopeAudit(history){
  const byId=new Map();
  for(const e of history){
@@ -2023,18 +2030,18 @@ async function append(items,operationId=UID(),prepared=null,anchor=null,verifyOn
  const tail=last?await req(store.index('commitSequence').get(last)):null;
  if(last&&!tail)throw Error('末尾イベントを照合できません');
  if(!stage23AnchorMatches(anchor,operationId,all,last,tail?.eventId||''))throw Error('受付時の保存位置または内容が一致しません。再登録せず確認してください。');
- const scoped=stage23ScopeCandidate(all,operationId)&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
+ const scoped=stage23WriteScopeCandidate(all,operationId)&&audit?.version===1&&audit.sequence===last&&audit.tailId===(tail?.eventId||'');
  const committed=(await req(scoped?store.index('sessionId').getAll(all[0].sessionId):store.getAll())).sort((a,b)=>a.commitSequence-b.commitSequence);
  // Replay persisted state only once for all safety validators.
  const persistedSessions=replay(committed);
- validateCorrectionDependencies(committed,all,persistedSessions);
+ validateCorrectionDependencies(committed,all,persistedSessions,tail);
  validateSessionLifecycle(committed,all,persistedSessions);
  validateSessionRecordWrites(committed,all,persistedSessions);
  validateStage14Writes(committed,all,persistedSessions);
  validateStage19Award(committed,all,persistedSessions);
  validateStage19BonusAction(committed,all,persistedSessions);
  const additions=all.map((e,i)=>({...e,commitSequence:last+i+1}));
- const scopeSafe=scoped||stage23ScopeAudit(committed.concat(additions));
+ const scopeSafe=(scoped&&stage23ScopeCandidate(all,operationId))||stage23ScopeAudit(committed.concat(additions));
  if(scopeSafe&&additions.length)m.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:last+additions.length,tailId:additions.at(-1).eventId}});
  else m.delete(STAGE23_SCOPE_KEY);
  const derivedStates=scoped?stage23NormalDerivedStates(persistedSessions,committed,additions):null;
