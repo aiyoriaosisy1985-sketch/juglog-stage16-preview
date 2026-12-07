@@ -969,8 +969,12 @@ let stage23LastViewApi=null,stage23LastViewRevision=null;
 function stage23ShouldSkipSnapshot(api,revision,signature){return !!revision&&api===stage23LastViewApi&&revision===stage23LastViewRevision&&!!signature&&signature!=='NONE';}
 let historyDetailId=null;
 let stage23HistoryRequestToken=0;
+let stage23HistoryDirty=true;
+function stage23HistoryVisible(){const panel=document.getElementById('panel-history');return !!panel&&!panel.hidden&&!document.hidden;}
 async function renderSessionHistory(){
  const token=++stage23HistoryRequestToken;
+ if(!stage23HistoryVisible()){stage23HistoryDirty=true;return;}
+ stage23HistoryDirty=false;
  const container=document.getElementById('p8-history-content');if(!container)return;
  let api;try{api=frame.contentWindow?.__p8ViewsApi;}catch(_e){}
  if(!api?.listSessions||!api?.snapshotFor){container.textContent='実戦一覧を取得できません。保存機能の接続を確認してください。';return;}
@@ -981,7 +985,7 @@ async function renderSessionHistory(){
  const chosen=sessions.find(s=>s.id===historyDetailId)||sessions.find(s=>s.isActive)||sessions[0];
  let detail;
  try{detail=await api.snapshotFor(chosen.id);}catch(_e){detail={ok:false};}
- if(token!==stage23HistoryRequestToken||api!==frame.contentWindow?.__p8ViewsApi)return;
+ if(token!==stage23HistoryRequestToken||api!==frame.contentWindow?.__p8ViewsApi||!stage23HistoryVisible()){stage23HistoryDirty=true;return;}
  const heading=document.createElement('p');heading.textContent=`保存済み実戦 ${sessions.length}件・選択した実戦の訂正反映済みイベント`;
  const list=document.createElement('div');list.className='p8-history-sessions';
  const historySessionsToggle=document.createElement('button');historySessionsToggle.type='button';historySessionsToggle.className='stage14-history-sessions-toggle';
@@ -1102,7 +1106,7 @@ async function renderSessionHistory(){
 function syncDataTabs(){
  const guess=document.getElementById('p8-guess-summary'),graph=document.getElementById('p8-graph-content'),history=document.getElementById('p8-history-content');
  if(!guess||!graph||!history)return;
- let api,revision,snapshot;try{api=frame.contentWindow?.__p8ViewsApi;revision=api?.revision?.();if(stage23ShouldSkipSnapshot(api,revision,lastViewSignature))return;snapshot=api?.snapshot();}catch(_e){}
+ let api,revision,snapshot;try{api=frame.contentWindow?.__p8ViewsApi;revision=api?.revision?.();if(stage23ShouldSkipSnapshot(api,revision,lastViewSignature)){if(stage23HistoryDirty&&stage23HistoryVisible())void renderSessionHistory();return;}snapshot=api?.snapshot();}catch(_e){}
  if(!snapshot?.ok){
   if(lastViewSignature!=='NONE'){guess.textContent=graph.textContent=history.textContent='実戦が選択されていません。台一覧から実戦を選択してください。';lastViewSignature='NONE';}
   renderSessionHistory();
@@ -1213,6 +1217,9 @@ function syncDataTabs(){
 }
 frame.addEventListener('load',()=>{lastViewSignature='';stage23LastViewApi=null;stage23LastViewRevision=null;stage23SessionOptionsSignature=null;populateSessionSelect();sync();syncDataTabs();});
 syncCompletion();
+// Refresh history when its tab becomes visible, not on every count in Play.
+const stage23HistoryPanel=document.getElementById('panel-history');
+if(stage23HistoryPanel&&typeof MutationObserver==='function')new MutationObserver(()=>{if(stage23HistoryVisible()){if(stage23HistoryDirty)void renderSessionHistory();}else{stage23HistoryRequestToken++;stage23HistoryDirty=true;}}).observe(stage23HistoryPanel,{attributes:true,attributeFilter:['hidden']});
 setInterval(()=>{if(!document.hidden){sync();syncDataTabs();updateDirectButtons();}},1200);
 // Stage23: resume visible presentation promptly without changing save or lease logic.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){populateSessionSelect();sync();syncDataTabs();updateDirectButtons();}});
