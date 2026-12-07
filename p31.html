@@ -2070,6 +2070,12 @@ function stage23ReceiptRows(last){
  }
  return view;
 }
+// Use local analysis only when the complete history has a valid dependency audit.
+ // Otherwise preserve the previous global correction semantics.
+function stage23AnalysisRows(sessionId){
+ return stage23AnalysisAuditGeneration===stage23HistoryGeneration&&stage23AnalysisAuditSafe?stage23SessionRows(sessionId):view;
+}
+let stage23AnalysisAuditGeneration=-1,stage23AnalysisAuditSafe=false;
 function stage23SessionRows(sessionId){
  // Keep at most one derived session array. The authoritative full view remains
  // available for global safety, corrections, finance, audit and backup.
@@ -2672,11 +2678,12 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  for(const e of saved)view.push(e);
  stage23SessionRows.source=view;stage23SessionRows.index=new Map([[sid,rows]]);
  stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
+ stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=true;
  stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,events:saved};
  return true;
 }
 async function refresh(prepared=null,operationId=null){
- if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
+ if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);stage23AnalysisAuditGeneration=stage23HistoryGeneration;stage23AnalysisAuditSafe=stage23ScopeAudit(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
 // Recovery may reuse the verified scoped append path only for an exact next operation.
@@ -2790,7 +2797,7 @@ function renderGraphs(s){
   if(!s){notes.textContent='実戦を選択してください。';return}
   const graph=window.JissenhyoGraph;
   if(!graph){notes.textContent='グラフ機能の読み込みに失敗しました。';return}
-  const d=graph.build(view,s.id);
+  const d=graph.build(stage23AnalysisRows(s.id),s.id);
   for(const [label,n,color] of [['本人G',d.games,null],['BB',d.bb,'#ff4755'],['RB',d.rb,'#4194ff']]){
     const b=document.createElement('div');b.className='graph-stat';
     const sm=document.createElement('small');sm.textContent=label;
@@ -3012,11 +3019,11 @@ function renderAudit(){
 function renderPreseatHistory(){
  const el=$('preseatSaved');el.replaceChildren();
  if(!active){el.textContent='実戦未作成でも計算できます。保存は実戦を作成した後に利用できます。';return}
- const entries=correctedEvents(view).filter(e=>e.sessionId===active&&e.type==='PRESEAT_GRAPH_OBSERVED');
+ const entries=correctedEvents(stage23AnalysisRows(active)).filter(e=>e.sessionId===active&&e.type==='PRESEAT_GRAPH_OBSERVED');
  if(!entries.length){el.textContent='この実戦に保存された着席前の入力条件はありません。';return}
  const last=entries.at(-1),line=document.createElement('div');line.textContent='保存済み '+new Date(last.recordedAt).toLocaleString('ja-JP')+'｜'+(last.source==='hall'?'現地':'サイト')+'｜'+last.games+'G BB'+last.bb+' RB'+last.rb+' 差枚'+last.net+'枚（±'+last.margin+'枚）';el.append(line);
 }
-function renderInterval(){const out=$('intervalResult');if(!out)return;try{if(!active){out.textContent='実戦を選択してください。';return}const seq=stage23SessionRows(active).map(e=>e.commitSequence).filter(Number.isSafeInteger);if(!seq.length){out.textContent='保存イベントがありません。';return}const a=$('intervalStart'),b=$('intervalEnd');if(!a.value)a.value=String(Math.min(...seq));if(!b.value)b.value=String(Math.max(...seq));const r=JuglogInterval.analyze(view,active,Number(a.value),Number(b.value));const rate=n=>n===null?'—':'1/'+n.toFixed(2);out.textContent=`対象イベント ${r.events}件｜本人G ${r.games}G｜BB ${r.bb}（${rate(r.bbRate)}）｜RB ${r.rb}（${rate(r.rbRate)}）｜合算 ${rate(r.bonusRate)}｜ぶどう ${r.grape}（${rate(r.grapeRate)}）｜チェリー ${r.cherry}（${rate(r.cherryRate)}）${r.measuredComplete?'':'｜小役確率は全G実測でないため表示しません'}${r.invalidG?'｜不正なG数イベントを検出':''}`;}catch(e){out.textContent='集計できません：'+e.message}}
+function renderInterval(){const out=$('intervalResult');if(!out)return;try{if(!active){out.textContent='実戦を選択してください。';return}const seq=stage23SessionRows(active).map(e=>e.commitSequence).filter(Number.isSafeInteger);if(!seq.length){out.textContent='保存イベントがありません。';return}const a=$('intervalStart'),b=$('intervalEnd');if(!a.value)a.value=String(Math.min(...seq));if(!b.value)b.value=String(Math.max(...seq));const r=JuglogInterval.analyze(stage23AnalysisRows(active),active,Number(a.value),Number(b.value));const rate=n=>n===null?'—':'1/'+n.toFixed(2);out.textContent=`対象イベント ${r.events}件｜本人G ${r.games}G｜BB ${r.bb}（${rate(r.bbRate)}）｜RB ${r.rb}（${rate(r.rbRate)}）｜合算 ${rate(r.bonusRate)}｜ぶどう ${r.grape}（${rate(r.grapeRate)}）｜チェリー ${r.cherry}（${rate(r.cherryRate)}）${r.measuredComplete?'':'｜小役確率は全G実測でないため表示しません'}${r.invalidG?'｜不正なG数イベントを検出':''}`;}catch(e){out.textContent='集計できません：'+e.message}}
 $('intervalAnalyzeBtn').addEventListener('click',renderInterval);
 // P8: compare only committed event slices. Checkpoints are immutable boundary references.
 const compareSelectorIds=['intervalCompareAStart','intervalCompareAEnd','intervalCompareBStart','intervalCompareBEnd'];
@@ -3026,7 +3033,7 @@ function populateIntervalCompare(){
   opts.push({id:'origin',label:'実戦開始前（連番0）',sequence:0});
   const cps=checkpointCache.filter(c=>c.sessionId===active).sort((a,b)=>a.commitSequence-b.commitSequence||a.savedAt.localeCompare(b.savedAt));
   for(const cp of cps){opts.push({id:cp.id,label:`${new Date(cp.savedAt).toLocaleString('ja-JP')}｜${cp.g}G｜連番${cp.commitSequence}${cp.note?'｜'+cp.note:''}`,sequence:cp.commitSequence});}
-  const last=view.reduce((n,e)=>Math.max(n,Number.isSafeInteger(e.commitSequence)?e.commitSequence:0),0);
+  const last=stage23Position.sequence;
   opts.push({id:'latest',label:`現在の保存済み末尾（連番${last}）`,sequence:last});
  }
  for(const id of compareSelectorIds){const el=$(id);if(!el)continue;const old=el.value;el.replaceChildren();for(const opt of opts){const node=document.createElement('option');node.value=opt.id;node.textContent=opt.label;el.append(node)}if(opts.some(o=>o.id===old))el.value=old;else if(opts.length)el.value=(id.endsWith('End')?opts.at(-1).id:'origin')}
@@ -3040,7 +3047,7 @@ function renderIntervalCompare(){
   if(!active)throw Error('実戦を選択してください');
   const opts=populateIntervalCompare();const selections=compareSelectorIds.map(id=>opts.find(o=>o.id===$(id).value));
   if(selections.some(x=>!x))throw Error('区間の開始と終了を選択してください');
-  const [a,b]=[0,2].map(i=>JuglogInterval.compareRange(view,active,selections[i].sequence,selections[i+1].sequence));
+  const [a,b]=[0,2].map(i=>JuglogInterval.compareRange(stage23AnalysisRows(active),active,selections[i].sequence,selections[i+1].sequence));
   const rate=n=>n===null?'—':'1/'+n.toFixed(2);
   const row=(name,r)=>`${name}：${r.games}G｜BB ${r.bb} (${rate(r.bbRate)})｜RB ${r.rb} (${rate(r.rbRate)})｜合算 ${rate(r.bonusRate)}｜ぶどう ${r.grape} (${rate(r.grapeRate)})｜チェリー ${r.cherry} (${rate(r.cherryRate)})${r.measuredComplete?'':'｜小役確率は全G実測でないため非表示'}`;
   out.textContent=row('区間A',a)+'\n'+row('区間B',b)+'\n※差は参考値です。両区間のG数・計測状態が異なる場合は単純比較できません。';
@@ -3182,7 +3189,7 @@ $('minusGuard').onchange=e=>{const enabled=!!e.target.checked;setMinusGuard(enab
 $('themeMode').value=document.documentElement.dataset.theme;$('themeMode').onchange=e=>{const mode=e.target.value;document.documentElement.dataset.theme=mode;try{localStorage.setItem('juglog_stage23_isolated_20261202_theme',mode)}catch{}};
 function canChangeSessionContext(){if(busy||pending.length){showAlert('保存処理中または未保存の操作があります。保存を再試行するか緊急退避してから台切替・新規実戦作成を行ってください。','danger');return false}return true}
 $('newBtn').onclick=()=>{if(!canChangeSessionContext())return;modal('実戦を作成','<div class="field"><label>日付</label><input id="dateInput" type="date" value="'+new Date().toLocaleDateString('sv-SE')+'"></div><div class="field"><label>店舗</label><input id="storeInput" placeholder="店舗名"></div><div class="field"><label>機種</label><select id="machineSelect"><option value="マイジャグラーV">マイジャグラーV</option><option value="マイジャグラーVI">マイジャグラーVI</option><option value="ネオアイムジャグラーEX">ネオアイムジャグラーEX</option><option value="ファンキージャグラー2">ファンキージャグラー2</option><option value="ゴーゴージャグラー3">ゴーゴージャグラー3</option><option value="ミスタージャグラー">ミスタージャグラー</option><option value="ウルトラミラクルジャグラー">ウルトラミラクルジャグラー</option><option value="ジャグラーガールズSS">ジャグラーガールズSS</option><option value="ハッピージャグラーVⅢ">ハッピージャグラーVⅢ</option><option value="other">その他（手入力）</option></select><input id="machineInput" maxlength="120" placeholder="機種名を入力" hidden></div><div class="field"><label>台番号（任意）</label><input id="numberInput" placeholder="未入力でも可" inputmode="numeric"></div><div class="field"><label><input id="createMeasuredBoth" type="checkbox">この実戦では追加した全Gの小役を実測する（途中変更可）</label></div>',async()=>{const store=$('storeInput').value.trim(),machine=($('machineSelect').value==='other'?$('machineInput').value:$('machineSelect').value).trim(),number=$('numberInput').value.trim(),date=$('dateInput').value;if(!store||!machine||!date){alert('日付・店舗・機種を入力してください');return false}const sessionId=UID(),segmentId=UID();const saved=await run([{type:'SESSION_CREATED',sessionId,segmentId,store,machine,number,date}]);if(!saved)return false;active=sessionId;try{localStorage.setItem('juglog_stage23_isolated_20261202_measure_session_v1:'+sessionId,String($('createMeasuredBoth').checked))}catch{}$('measuredBoth').checked=$('createMeasuredBoth').checked;restoreV45Ui();render()})};
-$('sessionsBtn').onclick=()=>{if(!canChangeSessionContext())return;let html='<div style="max-height:55vh;overflow:auto">';for(const s of project?.values()||[])html+=`<p><button class="selectSession" data-id="${s.id}">${escapeHtml(s.store)}｜${escapeHtml(s.number)}番台（${s.status}）</button></p>`;html+='</div><p><button id="newSessionFromList">＋ 新規実戦を作成</button></p>';modal('台一覧',html,()=>true);$('modalOk').textContent='閉じる';$('modal').querySelector('button[value="cancel"]').style.display='none';$('newSessionFromList').onclick=()=>{$('modal').close();$('newBtn').click()};document.querySelectorAll('.selectSession').forEach(b=>b.onclick=async()=>{const result=await stage23SelectSession(b.dataset.id);if(result.status==='selected'){$('modal').close();switchTab('play');}else showAlert('実戦を切り替えられません。保存状態を確認してください。','danger')})};function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('sessionsBtn').onclick=()=>{if(!canChangeSessionContext())return;let html='<div style="max-height:55vh;overflow:auto">';for(const s of stage23ListForDisplay())html+=`<p><button class="selectSession" data-id="${s.id}">${escapeHtml(s.store)}｜${escapeHtml(s.number)}番台（${s.status}）</button></p>`;html+='</div><p><button id="newSessionFromList">＋ 新規実戦を作成</button></p>';modal('台一覧',html,()=>true);$('modalOk').textContent='閉じる';$('modal').querySelector('button[value="cancel"]').style.display='none';$('newSessionFromList').onclick=()=>{$('modal').close();$('newBtn').click()};document.querySelectorAll('.selectSession').forEach(b=>b.onclick=async()=>{const result=await stage23SelectSession(b.dataset.id);if(result.status==='selected'){$('modal').close();switchTab('play');}else showAlert('実戦を切り替えられません。保存状態を確認してください。','danger')})};function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 // Phase 8 isolated accepted-operation journal, stored before P31 append.
 // This does not write to the event store and is NOT a guarantee of commit.
@@ -3492,7 +3499,7 @@ window.__p8SessionApi=Object.freeze({
   const selected=project?.get(active);
   return Object.freeze({selectedId:active,selectedStatus:selected?.status||null,
    ready:!!writer&&!busy&&!pending.length&&!document.hidden&&!p8JournalRead(),
-   sessions:Array.from(project?.values()||[]).map(x=>Object.freeze({id:x.id,store:x.store,number:x.number,date:x.date,status:x.status,isSelected:x.id===active}))});
+   sessions:stage23ListForDisplay().map(x=>Object.freeze({id:x.id,store:x.store,number:x.number,date:x.date,status:x.status,isSelected:x.isActive}))});
  },
  async select(id){return stage23SelectSession(id);},
  async transition(action){
