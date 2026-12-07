@@ -20,7 +20,9 @@ const frame=document.getElementById('p31-frame');
   const fields=[['動作モード',d.mode==='compact'?'コンパクト':'全履歴'],['保持イベント数',d.heldEvents],['全イベント数',d.totalEvents],['実戦数',d.sessionCount],['全履歴再取得',d.full],['コンパクト更新',d.compact],['差分更新',d.append],['新規実戦軽量更新',d.creation],['更新合計',d.refreshes],['最終更新時間（ms）',d.lastMs],['最大更新時間（ms）',d.maxMs]];
   const rows=fields.map(([k,v])=>k+'：'+(typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ja-JP'):typeof v==='string'?v:'—'));
   const format=items=>items.length?items.map(x=>x.type+'：'+x.n+'回 / 中央 '+x.median+' / P95 '+x.p95+' / 最大 '+x.max).join('\n'):'未計測';
-  return rows.join('\n')+'\n\n表側の操作時間（ms）\n'+format(stage23UiStats())+'\n\n内部保存時間（ms）\n'+format(Array.isArray(d.operations)?d.operations:[]);
+  const labels={'list-unverified':'一覧の整合性未確認','position-changed':'保存位置の変化','scope-audit-unverified':'範囲監査情報未確認','detail-unverified':'実戦詳細の照合不一致','detail-read-error':'実戦詳細の取得失敗','compact-state-changed':'軽量更新中の状態変化','append-readback-unverified':'保存後の差分照合未成立','pending-or-journal':'未保存・未照合操作あり'};
+  const reasons=d.fallbackReasons?Object.entries(d.fallbackReasons).map(([k,n])=>(labels[k]||k)+'：'+n+'回').join('\n')||'なし':'未取得';
+  return rows.join('\n')+'\n\n全履歴再取得の理由\n'+reasons+'\n\n表側の操作時間（ms）\n'+format(stage23UiStats())+'\n\n内部保存時間（ms）\n'+format(Array.isArray(d.operations)?d.operations:[]);
  }
  function stage23InstallPerfPanel(){
   const panel=document.getElementById('panel-settings');
