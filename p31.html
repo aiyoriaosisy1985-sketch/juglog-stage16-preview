@@ -2065,7 +2065,7 @@ let stage23ScopedReceipt=null;
 async function stage23ReceiptRows(last){
  const proof=stage23ScopedReceipt;
  if(proof&&proof.view===view&&proof.generation===stage23HistoryGeneration&&
-    proof.operationId===last.operationId&&stage23ReadbackCandidate(last.prepared,last.operationId)&&
+    proof.operationId===last.operationId&&(stage23ReadbackCandidate(last.prepared,last.operationId)||stage23CreationCandidate(last.prepared,last.operationId))&&
     sameSavedOperation(proof.events,last.prepared)&&view.at(-1)===proof.events.at(-1)){
   return stage23SessionRows(proof.events[0].sessionId);
  }
@@ -2729,6 +2729,29 @@ async function stage23ReadCompactStartup(preferred){
 function stage23ReadbackMatches(saved,prepared,sequence){
  return sameSavedOperation(saved,prepared)&&saved.every((e,i)=>e.commitSequence===sequence+i+1&&e.eventId===prepared[i].eventId);
 }
+// A new session has no previous detail prefix. Verify its exact committed
+// operation against the newly certified list and selected-session snapshot.
+function stage23CreationCandidate(prepared,operationId){
+ const e=prepared?.[0];
+ return Array.isArray(prepared)&&prepared.length===1&&e?.type==='SESSION_CREATED'&&
+  e.operationId===operationId&&typeof e.sessionId==='string'&&!!e.sessionId&&typeof e.eventId==='string'&&!!e.eventId;
+}
+function stage23CreationMatches(candidate,prepared,operationId,previous){
+ if(!stage23CreationCandidate(prepared,operationId)||!candidate||!previous)return false;
+ const e=prepared[0],position=candidate.position;
+ return candidate.sessionId===e.sessionId&&position?.sequence===previous.sequence+1&&
+  position.count===previous.count+1&&position.tailId===e.eventId&&
+  candidate.rows.length===1&&stage23ReadbackMatches(candidate.rows,prepared,previous.sequence);
+}
+async function stage23RefreshCreation(prepared,operationId){
+ if(!stage23CreationCandidate(prepared,operationId))return false;
+ const previous=stage23Position,generation=stage23HistoryGeneration;
+ const candidate=await stage23ReadCompactStartup(prepared[0].sessionId);
+ if(stage23Position!==previous||generation!==stage23HistoryGeneration||!stage23CreationMatches(candidate,prepared,operationId,previous))return false;
+ stage23InstallCompact(candidate);
+ stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,events:candidate.rows};
+ return true;
+}
 async function stage23RefreshAfterAppend(prepared,operationId){
  if(!project||!stage23ReadbackCandidate(prepared,operationId))return false;
  const position=stage23Position,sequence=position.sequence,snapshot=view,generation=stage23HistoryGeneration;
@@ -2775,7 +2798,7 @@ function stage23CanCompactRefresh(prepared,hasPending,hasJournal){
  return !prepared&&!hasPending&&!hasJournal;
 }
 async function refresh(prepared=null,operationId=null){
- let updated=!!prepared&&await stage23RefreshAfterAppend(prepared,operationId);
+ let updated=!!prepared&&(await stage23RefreshCreation(prepared,operationId)||await stage23RefreshAfterAppend(prepared,operationId));
  if(!updated&&stage23CanCompactRefresh(prepared,pending.length,!!p8JournalRead())){
   const before=stage23HistoryGeneration,selected=active;
   const candidate=await stage23ReadCompactStartup(selected);
