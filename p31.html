@@ -1931,6 +1931,24 @@ function validateCorrectionDependencies(history, upcoming, persistedSessionsSnap
   if(!target||target.sessionId!==e.sessionId||['EVENT_CANCELLED','EVENT_RESTORED'].includes(target.type))throw Error('取消・復元先が不正です');
   if(e.type==='EVENT_CANCELLED'&&!effective.some(x=>x.eventId===target.eventId))throw Error('この操作は既に取消されています');
   if(e.type==='EVENT_RESTORED'&&!cancelled.has(target.eventId))throw Error('この操作は取消状態ではありません');
+  // Stage23: a corrected game record and any ancestor/descendant are alternatives.
+  // Reject a standalone restore while another member of the correction chain is effective.
+  if(e.type==='EVENT_RESTORED'&&target.type==='GAMES_RECORDED'){
+   const rootOf=record=>{
+    const seen=new Set();let node=record;
+    while(node.stage14CorrectionOf){
+     if(seen.has(node.eventId))throw Error('ゲーム数訂正の依存関係が不正です');
+     seen.add(node.eventId);
+     const parent=byId.get(node.stage14CorrectionOf);
+     if(!parent||parent.type!=='GAMES_RECORDED'||parent.sessionId!==record.sessionId)throw Error('ゲーム数訂正の依存関係が不正です');
+     node=parent;
+    }
+    return node.eventId;
+   };
+   const root=rootOf(target);
+   if(effective.some(x=>x.type==='GAMES_RECORDED'&&x.sessionId===target.sessionId&&rootOf(x)===root))
+    throw Error('訂正元または訂正後のゲーム記録が有効なため、単独では復元できません');
+  }
   if(target.type==='BONUS_AWARDED'){
    const related=effective.filter(x=>x.sessionId===target.sessionId&&x.bonusId===target.bonusId);
    if(related.some(x=>x.type==='BONUS_COMPLETED'||x.type==='BONUS_REVIEW_CONFIRMED'))throw Error('消化完了・保留確認と依存する当選記録は訂正できません');
