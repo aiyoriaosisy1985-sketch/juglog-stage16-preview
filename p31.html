@@ -3219,7 +3219,7 @@ $('intervalCompareBtn').addEventListener('click',renderIntervalCompare);
 // object, selected session and the relevant UI preferences have not changed.
 // Every render still updates live counters, writer/lease/busy status and controls.
 // A fresh refresh() replaces view, so data modifications always invalidate this cache.
-let stage17HeavyView=null,stage17HeavyGeneration=-1,stage17HeavyActive=null,stage17GuessKey=null,stage17CardKey=null;
+let stage17HeavyGeneration=-1,stage17HeavyActive=null,stage17GuessKey=null,stage17CardKey=null;
 // The explicitly hidden engine iframe supplies the public ledger API, not these DOM panels.
 // Keep standalone P31 rendering and all ledger read/write APIs unchanged.
 function stage23LedgerDomNeeded(){
@@ -3227,10 +3227,10 @@ function stage23LedgerDomNeeded(){
 }
 let stage23LedgerDomRendered=false;
 function stage17RenderHeavy(s){
- const changed=stage17HeavyView!==view||stage17HeavyGeneration!==stage23HistoryGeneration||stage17HeavyActive!==active;
+ const changed=stage17HeavyGeneration!==stage23HistoryGeneration||stage17HeavyActive!==active;
  const guessKey=$('guessScope').value+'\u0000'+$('guessMode').value;
  const cardKey=$('cardLabel').value;
- if(changed||stage17GuessKey!==guessKey)renderGuess(s);
+ if(stage23LedgerDomNeeded()&&(changed||stage17GuessKey!==guessKey))renderGuess(s);
  const ledgerNeeded=stage23LedgerDomNeeded();
  if(ledgerNeeded){
  const ledgerChanged=changed||!stage23LedgerDomRendered;
@@ -3249,7 +3249,7 @@ function stage17RenderHeavy(s){
  stage23LedgerDomRendered=true;
  }else stage23LedgerDomRendered=false;
  // Set the cache only after all rendering completes successfully.
- stage17HeavyView=view;stage17HeavyGeneration=stage23HistoryGeneration;stage17HeavyActive=active;stage17GuessKey=guessKey;stage17CardKey=cardKey;
+ stage17HeavyGeneration=stage23HistoryGeneration;stage17HeavyActive=active;stage17GuessKey=guessKey;stage17CardKey=cardKey;
 }
 // Stage17 Candidate5: allow the Play screen to paint and enable input before
 // rendering heavy summaries that are not required for the first count.
@@ -3272,7 +3272,7 @@ function stage17ScheduleInitialHeavy(){
   try{stage17FlushInitialHeavy()}catch(err){
    console.error('Stage17 deferred summaries failed',err);
    // Keep the UI truthful: the summary update is incomplete; prevent stale cache.
-   stage17HeavyView=null;
+   stage17HeavyGeneration=-1;
   }
  },0));
 }
@@ -3603,8 +3603,8 @@ window.__p8ReconcileApi=Object.freeze({
 let stage23ViewRevisionState=null;
 function stage23ViewRevision(){
  const previous=stage23ViewRevisionState;
- if(!previous||previous.view!==view||previous.generation!==stage23HistoryGeneration||previous.project!==project||previous.active!==active){
-  stage23ViewRevisionState={view,generation:stage23HistoryGeneration,project,active,token:Object.freeze({})};
+ if(!previous||previous.generation!==stage23HistoryGeneration||previous.active!==active){
+  stage23ViewRevisionState={generation:stage23HistoryGeneration,active,token:Object.freeze({})};
  }
  return stage23ViewRevisionState.token;
 }
