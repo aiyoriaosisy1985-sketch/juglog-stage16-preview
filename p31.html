@@ -2560,6 +2560,20 @@ async function refresh(prepared=null,operationId=null){
  if(!prepared||!await stage23RefreshAfterAppend(prepared,operationId)){stage23ScopedReceipt=null;const rows=await allEvents();const position=stage23PositionFromRows(rows);view=rows;stage23Position=position;stage23HistoryGeneration++;stage23ResetSessionRows();project=replay(view);await stage23LoadVerifiedList();}
  if(!active||!project.has(active))active=[...project.keys()].at(-1)||null;await loadCheckpoints();restoreV45Ui();render()
 }
+// Recovery may reuse the verified scoped append path only for an exact next operation.
+function stage23RecoveryNext(position,anchor,prepared,operationId){
+ return !!position&&stage23ReadbackCandidate(prepared,operationId)&&stage23AnchorMatches(anchor,operationId,prepared,position.sequence,position.tailId);
+}
+async function stage23RefreshForRecovery(last){
+ if(last&&stage23RecoveryNext(stage23Position,last.anchor,last.prepared,last.operationId)){
+  const classify=window.JuglogReadOnlyBatch?.classifyBatchIndexedDB;
+  if(typeof classify==='function'){
+   const result=await classify(db,[{operationId:last.operationId,prepared:last.prepared}]);
+   if(result?.state==='保存済み')return refresh(last.prepared,last.operationId);
+  }
+ }
+ return refresh();
+}
 /* v45 UI-only preferences. Never write preference changes into IndexedDB event records. */
 const v45UiKey='juglog_stage23_isolated_20261202_ui_preferences';
 let v45Ui={};try{const saved=JSON.parse(localStorage.getItem(v45UiKey)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))v45Ui=saved}catch{}
@@ -3136,7 +3150,7 @@ window.__p8ReconcileApi=Object.freeze({
    try{
     await heartbeat();
     if(!writer||document.hidden)return Object.freeze({ok:false,reason:'lease-lost'});
-    try{await refresh();}catch(_e){return Object.freeze({ok:false,reason:'fresh-db-refresh-failed'});}
+    try{await stage23RefreshForRecovery(last);}catch(_e){return Object.freeze({ok:false,reason:'fresh-db-refresh-failed'});}
     if(p8JournalRead()!==null)return Object.freeze({ok:false,reason:'journal-appeared'});
     const check=await this.inspectLast();
     if(check.state!=='保存済み'||check.operationId!==last.operationId||
@@ -3158,7 +3172,7 @@ window.__p8ReconcileApi=Object.freeze({
   try{
    await heartbeat();
    if(!writer||document.hidden)return Object.freeze({ok:false,reason:'lease-lost'});
-   try{await refresh();}catch(_e){return Object.freeze({ok:false,reason:'fresh-db-refresh-failed'});}
+   try{await stage23RefreshForRecovery(v);}catch(_e){return Object.freeze({ok:false,reason:'fresh-db-refresh-failed'});}
    const check=await this.inspectLast();
    if(check.state!=='保存済み'||check.operationId!==v.operationId)return Object.freeze({ok:false,reason:'not-confirmed-saved'});
    if(check.projection!=='effective-in-memory-view'||check.expectedCount!==v.prepared.length||check.viewCount!==v.prepared.length)return Object.freeze({ok:false,reason:'not-confirmed-in-effective-view'});
@@ -3188,7 +3202,7 @@ window.__p8ReconcileApi=Object.freeze({
   if(reloaded&&!p8ValidRecoveryPayload(journal))
     return Object.freeze({ok:false,reason:'invalid-durable-recovery-payload'});
   if(!(await prepareLeaseForWrite())||document.hidden||!writer)return Object.freeze({ok:false,reason:'no-write-lease'});
-  try{await refresh()}catch(_e){return Object.freeze({ok:false,reason:'refresh-failed'});}
+  try{await stage23RefreshForRecovery(journal)}catch(_e){return Object.freeze({ok:false,reason:'refresh-failed'});}
   let result;
   try{result=await this.inspectLast()}catch(_e){return Object.freeze({ok:false,reason:'inspection-failed'});}
   if(result.state==='判定不能')return Object.freeze({ok:false,reason:'not-provably-unsaved'});
