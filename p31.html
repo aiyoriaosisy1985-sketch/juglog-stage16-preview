@@ -2192,11 +2192,38 @@ function stage23VerifiedList(rows,states,summaries,projections){
  // Persistent derived records are replaced by the next authoritative full write.
  return {valid,items:Array.from(states.values(),s=>stage23ListRow(valid?pm.get(s.id).state:s))};
 }
+// Compact list reader: no projection or event payloads are needed to read summaries.
+// Until independent startup is enabled, verify against authoritative replay and fall back.
+function stage23CompactList(summaries,states,rows){
+ const tails=new Map();
+ for(const e of rows)tails.set(e.sessionId,e);
+ const byId=new Map(summaries.map(s=>[s.sessionId,s]));
+ if(byId.size!==summaries.length||byId.size!==states.size)return null;
+ const items=[];
+ for(const [id,state] of states){
+  const s=byId.get(id),tail=tails.get(id),expected=stage23ListRow(state);
+  if(!s||!tail||s.revision?.version!==1||s.revision.sequence!==tail.commitSequence||s.revision.eventId!==tail.eventId)return null;
+  // Old summaries count pending awards too. Use confirmed counts from replay until
+  // a later schema revision provides them directly.
+  const item={id,store:s.store,machine:s.machine,number:s.number,date:s.date,status:s.status,personalG:s.g,bb:expected.bb,rb:expected.rb};
+  if(Object.keys(expected).some(k=>item[k]!==expected[k]))return null;
+  items.push(item);
+ }
+ return items;
+}
 async function stage23LoadVerifiedList(){
- // The authoritative replay already provides every displayed field. Avoid reading
- // duplicate persistent projection objects merely to produce the same list.
- stage23ListSource=project;
- stage23ListRows=Array.from(project?.values()||[],stage23ListRow);
+ const source=project,rows=view,position=stage23Position,generation=stage23HistoryGeneration;
+ let items=null;
+ try{
+  const t=db.transaction(['sessions','metadata','events'],'readonly'),done=txPromise(t);done.catch(()=>{});
+  const m=t.objectStore('metadata'),es=t.objectStore('events');
+  const [summaries,seq,count,tail]=await Promise.all([req(t.objectStore('sessions').getAll()),req(m.get('sequence')),req(es.count()),position.sequence?req(es.index('commitSequence').get(position.sequence)):Promise.resolve(null)]);
+  await done;
+  if((seq?.value??0)===position.sequence&&count===position.count&&(tail?.eventId||'')===position.tailId)items=stage23CompactList(summaries,source,rows);
+ }catch(_e){/* derived data is optional; authoritative replay remains available */}
+ if(project!==source||view!==rows||stage23Position!==position||stage23HistoryGeneration!==generation)return;
+ stage23ListSource=source;
+ stage23ListRows=items??Array.from(source?.values()||[],stage23ListRow);
 }
 function stage23ListForDisplay(){
  if(stage23ListSource!==project){stage23ListRows=Array.from(project?.values()||[],stage23ListRow);stage23ListSource=project;}
