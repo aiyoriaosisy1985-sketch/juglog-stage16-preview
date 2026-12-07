@@ -2505,37 +2505,48 @@ function stage23ApplyNormalDelta(state,e,oldRows){
  next.nonOverlapCherry=undefined;next.nonOverlapCherryVerified=false;
  return next;
 }
+function stage23ReadbackCandidate(prepared,operationId){
+ if(!Array.isArray(prepared)||!prepared.length)return false;
+ const sid=prepared[0]?.sessionId,ids=new Set();
+ return typeof sid==='string'&&!!sid&&prepared.every(e=>{
+  if(!e||e.sessionId!==sid||e.operationId!==operationId||typeof e.eventId!=='string'||!e.eventId||ids.has(e.eventId)||e.type==='SESSION_CREATED')return false;
+  ids.add(e.eventId);return true;
+ });
+}
+function stage23ReadbackMatches(saved,prepared,sequence){
+ return sameSavedOperation(saved,prepared)&&saved.every((e,i)=>e.commitSequence===sequence+i+1&&e.eventId===prepared[i].eventId);
+}
 async function stage23RefreshAfterAppend(prepared,operationId){
- if(!project||!stage23ScopeCandidate(prepared,operationId))return false;
- const position=stage23Position,sequence=position.sequence;
+ if(!project||!stage23ReadbackCandidate(prepared,operationId))return false;
+ const position=stage23Position,sequence=position.sequence,snapshot=view,generation=stage23HistoryGeneration;
  if(sequence!==view.length)return false;
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
- // Observe transaction failures even if an individual request rejects first.
  done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
  const [seq,audit,count,base,saved]=await Promise.all([
   req(m.get('sequence')),req(m.get(STAGE23_SCOPE_KEY)),req(store.count()),
   sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),
   req(store.index('operationId').getAll(operationId))]);
- const expected=sequence+1,e=saved[0];
- if(saved.length!==1||!sameSavedOperation(saved,prepared)){
-  await done;throw Error('保存済み操作の内容照合に失敗しました');
- }
- const a=audit?.value;
- if(seq?.value!==expected||count!==expected||e.commitSequence!==expected||
-    stage23Position!==position||(sequence&&base?.eventId!==position.tailId)||a?.version!==1||a.sequence!==expected||a.tailId!==e.eventId){await done;return false;}
- const rows=(await req(store.index('sessionId').getAll(e.sessionId))).sort((x,y)=>x.commitSequence-y.commitSequence);
+ saved.sort((a,b)=>a.commitSequence-b.commitSequence);
+ if(!sameSavedOperation(saved,prepared)){await done;throw Error('保存済み操作の内容照合に失敗しました');}
+ if(!stage23ReadbackMatches(saved,prepared,sequence)){await done;return false;}
+ const expected=sequence+saved.length,tail=saved.at(-1),sid=tail.sessionId,a=audit?.value;
+ if(seq?.value!==expected||count!==expected||stage23Position!==position||
+    (sequence&&base?.eventId!==position.tailId)||a?.version!==1||a.sequence!==expected||a.tailId!==tail.eventId){await done;return false;}
+ const rows=(await req(store.index('sessionId').getAll(sid))).sort((x,y)=>x.commitSequence-y.commitSequence);
  await done;
- const oldRows=stage23SessionRows(e.sessionId);
- if(rows.length!==oldRows.length+1||rows.at(-1)?.eventId!==e.eventId||
-    oldRows.some((x,i)=>!stage23SameRecord(x,rows[i])))return false;
- const next=stage23ApplyNormalDelta(project.get(e.sessionId),e,oldRows)??replay(rows).get(e.sessionId);
- if(!next||!project.has(e.sessionId))return false;
- // Append only after durable readback. Explicit generations invalidate view caches.
- const nextProject=new Map(project);nextProject.set(e.sessionId,next);
- const nextPosition=stage23MakePosition(expected,count,e.eventId);
- stage23AdvanceSessionRows(view,view,e);view.push(e);stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
- stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,event:e};
+ if(view!==snapshot||stage23Position!==position||stage23HistoryGeneration!==generation)return false;
+ const oldRows=stage23SessionRows(sid),combined=oldRows.concat(saved);
+ if(!stage23DetailMatches(rows,combined,sid))return false;
+ const normal=stage23ScopeCandidate(prepared,operationId);
+ const next=(normal?stage23ApplyNormalDelta(project.get(sid),tail,oldRows):null)??replay(rows).get(sid);
+ if(!next||!project.has(sid))return false;
+ const nextProject=new Map(project);nextProject.set(sid,next);
+ const nextPosition=stage23MakePosition(expected,count,tail.eventId);
+ for(const e of saved)view.push(e);
+ stage23SessionRows.source=view;stage23SessionRows.index=new Map([[sid,rows]]);
+ stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
+ stage23ScopedReceipt=normal?{view,generation:stage23HistoryGeneration,operationId,event:tail}:null;
  return true;
 }
 async function refresh(prepared=null,operationId=null){
