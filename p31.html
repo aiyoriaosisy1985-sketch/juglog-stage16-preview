@@ -2063,9 +2063,9 @@ let stage23ScopedReceipt=null;
 function stage23ReceiptRows(last){
  const proof=stage23ScopedReceipt;
  if(proof&&proof.view===view&&proof.generation===stage23HistoryGeneration&&
-    proof.operationId===last.operationId&&stage23ScopeCandidate(last.prepared,last.operationId)&&
-    sameSavedOperation([proof.event],last.prepared)&&view.at(-1)===proof.event){
-  return stage23SessionRows(proof.event.sessionId);
+    proof.operationId===last.operationId&&stage23ReadbackCandidate(last.prepared,last.operationId)&&
+    sameSavedOperation(proof.events,last.prepared)&&view.at(-1)===proof.events.at(-1)){
+  return stage23SessionRows(proof.events[0].sessionId);
  }
  return view;
 }
@@ -2362,7 +2362,7 @@ async function retryQueue(){
    try{
     if(journal.stage!=='accepted-before-append'){const check=await window.__p8ReconcileApi.inspectLast();if(check.state!=='保存済み'||check.operationId!==q.operationId)throw Error('確定した記録と保存内容が一致しません');}
     await append(q.items,q.operationId,q.prepared,journal.anchor,journal.stage!=='accepted-before-append'); // Same operationId; duplicate-safe in IndexedDB.
-    await refresh();
+    await refresh(q.prepared,q.operationId);
     const result=await window.__p8ReconcileApi.inspectLast();
     if(result.state!=='保存済み'||result.operationId!==q.operationId||
        result.projection!=='effective-in-memory-view'||
@@ -2553,7 +2553,7 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  for(const e of saved)view.push(e);
  stage23SessionRows.source=view;stage23SessionRows.index=new Map([[sid,rows]]);
  stage23Position=nextPosition;stage23HistoryGeneration++;project=nextProject;
- stage23ScopedReceipt=normal?{view,generation:stage23HistoryGeneration,operationId,event:tail}:null;
+ stage23ScopedReceipt={view,generation:stage23HistoryGeneration,operationId,events:saved};
  return true;
 }
 async function refresh(prepared=null,operationId=null){
