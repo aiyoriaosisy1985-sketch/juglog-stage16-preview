@@ -2097,6 +2097,15 @@ function stage23PositionFromRows(rows){
  const tail=rows.at(-1);
  return stage23MakePosition(tail?.commitSequence||0,rows.length,tail?.eventId||'');
 }
+// Install only independently read and verified session rows, never an unverified payload.
+function stage23DetailMatches(rows,expected,sessionId){
+ return expected.length>0&&rows.length===expected.length&&rows.every((e,i)=>e.sessionId===sessionId&&stage23SameRecord(e,expected[i]));
+}
+function stage23InstallSessionDetail(sessionId,rows,snapshot,position,generation){
+ if(view!==snapshot||stage23Position!==position||stage23HistoryGeneration!==generation)throw Error('実戦履歴の取得中に保存状態が変化しました');
+ stage23SessionRows.source=snapshot;
+ stage23SessionRows.index=new Map([[sessionId,rows.slice()]]);
+}
 async function stage23ReadSessionDetail(sessionId){
  if(typeof sessionId!=='string'||!sessionId||!project?.has(sessionId))throw Error('実戦を確認できません');
  const snapshot=view, generation=stage23HistoryGeneration, expected=stage23SessionRows(sessionId), position=stage23Position, sequence=position.sequence, snapshotLength=position.count;
@@ -2106,7 +2115,7 @@ async function stage23ReadSessionDetail(sessionId){
   const [seq,count,last,rows]=await Promise.all([req(m.get('sequence')),req(store.count()),sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),req(store.index('sessionId').getAll(sessionId))]);
   await done;
   rows.sort((a,b)=>a.commitSequence-b.commitSequence);
-  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||stage23Position!==position||(last?.eventId||'')!==position.tailId||!expected.length||rows.length!==expected.length||rows.some((e,i)=>!stage23SameRecord(e,expected[i])))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
+  if(view!==snapshot||generation!==stage23HistoryGeneration||(seq?.value||0)!==sequence||count!==snapshotLength||stage23Position!==position||(last?.eventId||'')!==position.tailId||!stage23DetailMatches(rows,expected,sessionId))throw Error('実戦履歴の照合に失敗しました。再読み込みしてください');
   return rows;
  }catch(e){try{t.abort()}catch(_){}throw e;}
 }
@@ -2118,8 +2127,9 @@ async function stage23SelectSession(id){
  busy=true;
  try{
   render();
-  await stage23ReadSessionDetail(id);
+  const position=stage23Position,detail=await stage23ReadSessionDetail(id);
   if(active!==before||view!==snapshot||generation!==stage23HistoryGeneration||project!==projectBefore||!project.has(id)||pending.length||document.hidden||p8JournalRead())return rejected();
+  stage23InstallSessionDetail(id,detail,snapshot,position,generation);
   active=id;
   try{restoreV45Ui();render();}catch(e){active=before;try{restoreV45Ui();render()}catch(_){}return rejected();}
   return Object.freeze({status:'selected'});
