@@ -2784,17 +2784,18 @@ async function stage23RefreshAfterAppend(prepared,operationId){
  const t=db.transaction(['metadata','events'],'readonly'),done=txPromise(t);
  done.catch(()=>{});
  const m=t.objectStore('metadata'),store=t.objectStore('events');
- const [seq,audit,count,base,saved]=await Promise.all([
+ const [seq,audit,count,base,saved,sessionRows]=await Promise.all([
   req(m.get('sequence')),req(m.get(STAGE23_SCOPE_KEY)),req(store.count()),
   sequence?req(store.index('commitSequence').get(sequence)):Promise.resolve(null),
-  req(store.index('operationId').getAll(operationId))]);
+  req(store.index('operationId').getAll(operationId)),
+  req(store.index('sessionId').getAll(prepared[0].sessionId))]);
  saved.sort((a,b)=>a.commitSequence-b.commitSequence);
  if(!sameSavedOperation(saved,prepared)){await done;throw Error('保存済み操作の内容照合に失敗しました');}
  if(!stage23ReadbackMatches(saved,prepared,sequence)){await done;return false;}
  const expected=sequence+saved.length,tail=saved.at(-1),sid=tail.sessionId,a=audit?.value;
  if(seq?.value!==expected||count!==expected||stage23Position!==position||
     (sequence&&base?.eventId!==position.tailId)||a?.version!==1||a.sequence!==expected||a.tailId!==tail.eventId){await done;return false;}
- const rows=(await req(store.index('sessionId').getAll(sid))).sort((x,y)=>x.commitSequence-y.commitSequence);
+ const rows=sessionRows.sort((x,y)=>x.commitSequence-y.commitSequence);
  await done;
  if(view!==snapshot||stage23Position!==position||stage23HistoryGeneration!==generation)return false;
  const oldRows=stage23SessionRows(sid),combined=oldRows.concat(saved);
