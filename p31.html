@@ -2192,12 +2192,47 @@ function stage23NormalDerivedStates(persistedSessions,committed,additions){
  const next=stage23ApplyNormalDelta(state,e,committed);
  return next?new Map([[e.sessionId,next]]):null;
 }
+const STAGE23_LIST_MANIFEST_KEY='stage23_list_manifest_v2';
+// Exact compact manifest detects missing, modified and extra summary records.
+// The manifest is published in the same transaction as the derived records.
+function stage23ListManifest(summaries,position){
+ const items=stage23DecodeList(summaries,position);
+ if(!items)return null;
+ const ordered=summaries.slice().sort((a,b)=>a.sessionId<b.sessionId?-1:a.sessionId>b.sessionId?1:0);
+ return {version:2,sequence:position.sequence,count:position.count,tailId:position.tailId,records:JSON.stringify(ordered)};
+}
+function stage23ListManifestMatches(manifest,summaries,position){
+ const expected=stage23ListManifest(summaries,position);
+ return !!expected&&!!manifest&&Object.keys(expected).every(k=>manifest[k]===expected[k]);
+}
+async function stage23ReadIndependentList(){
+ const t=db.transaction(['sessions','metadata','events'],'readonly'),done=txPromise(t);done.catch(()=>{});
+ try{
+  const m=t.objectStore('metadata'),es=t.objectStore('events');
+  const [summaries,seq,count,manifest]=await Promise.all([req(t.objectStore('sessions').getAll()),req(m.get('sequence')),req(es.count()),req(m.get(STAGE23_LIST_MANIFEST_KEY))]);
+  const sequence=seq?.value??0;
+  const tail=sequence?await req(es.index('commitSequence').get(sequence)):null;
+  await done;
+  const position=stage23MakePosition(sequence,count,tail?.eventId||'');
+  if(!stage23ListManifestMatches(manifest?.value,summaries,position))return null;
+  return {position,items:stage23DecodeList(summaries,position)};
+ }catch(_e){try{t.abort()}catch(_){}return null;}
+}
 function stage23WriteDerived(t,rows,onlyId,verifiedStates=null){
  const summaries=t.objectStore('sessions'),projections=t.objectStore('projections');
  const records=stage23DerivedRecords(rows,onlyId,verifiedStates);
+ const metadata=t.objectStore('metadata');
+ // Scoped writes invalidate the manifest until the next authoritative rebuild.
+ // Never certify untouched legacy or potentially corrupt summaries.
+ metadata.delete(STAGE23_LIST_MANIFEST_KEY);
  if(onlyId===null){summaries.clear();projections.clear();}
  else if(!records.length){summaries.delete(onlyId);projections.delete(onlyId);}
  for(const {summary,projection} of records){summaries.put(summary);projections.put(projection);}
+ if(onlyId===null){
+  const tail=rows.at(-1),position=stage23MakePosition(tail?.commitSequence??0,rows.length,tail?.eventId||'');
+  const manifest=stage23ListManifest(records.map(x=>x.summary),position);
+  if(manifest)metadata.put({key:STAGE23_LIST_MANIFEST_KEY,value:manifest});
+ }
 }
 // Stage23 verified read model. Never authorize writes from derived records.
 let stage23ListSource=null,stage23ListRows=[];
