@@ -1873,6 +1873,29 @@ async function ensureLease(){
  })();
  try{return await leaseTask}finally{leaseTask=null}
 }
+// Resume reload owns the same busy gate as gameplay; never reload an
+// unresolved journal or overlap a save. Lease acquisition may itself refresh.
+let stage23ResumeTask=null;
+async function stage23ResumeRefresh(){
+ if(stage23ResumeTask)return stage23ResumeTask;
+ if(!db||document.hidden||busy||pending.length||p8JournalRead())return false;
+ busy=true;
+ const before=stage23HistoryGeneration;
+ stage23ResumeTask=(async()=>{
+  try{
+   render();
+   await ensureLease();
+   if(document.hidden||pending.length||p8JournalRead())return false;
+   if(stage23HistoryGeneration===before)await refresh();
+   return true;
+  }catch(e){
+   writer=false;epoch=null;leaseReason='復帰時の記録確認に失敗しました';
+   showAlert('復帰時の記録確認に失敗しました。再読み込みしてください。','danger');
+   return false;
+  }finally{busy=false;render();}
+ })();
+ try{return await stage23ResumeTask}finally{stage23ResumeTask=null;}
+}
 async function prepareLeaseForWrite(){
  // A backgrounded Safari tab can outlive its 12-second lease. Never use
  // the prior in-memory writer flag as proof of authority after returning.
@@ -4594,5 +4617,5 @@ $('pendingBatchAuditBtn').addEventListener('click',async()=>{
 
 $('takeoverBtn').onclick=async()=>{const lease=await getMeta('lease');if(lease&&lease.expiresAt>Date.now()&&lease.ownerId!==clientId){alert('ほかの画面が入力権限を保持しています。自動取得しません。');return}if(confirm('入力権限を取得しますか？ 以前の画面に未保存入力がある場合、手動で差分確認が必要です。')){if(busy||pending.length){alert('処理中または未保存の操作があります。解決するまで権限を切り替えません。');return}busy=true;render();try{await claim(true);await refresh()}catch(err){writer=false;epoch=null;leaseReason='手動の入力権限取得または記録再読込に失敗しました';alert('入力権限を安全に取得できませんでした：'+err.message)}finally{busy=false;render()}}};
 (async()=>{try{db=await openDb();if(!document.hidden)await claim(false);await stage23MigrateList();await refresh();if(readCheckpointPending()){$('checkpointStatus').textContent='前回のチェックポイント保存結果が未確定です。新規追加せず照合してください。';}// Stage23: backup overview is loaded when Settings is opened, not at startup.
-if(currentTab==='settings')void renderBackupOverview();setInterval(()=>{if(!document.hidden)ensureLease()},3000);document.addEventListener('visibilitychange',async()=>{if(!document.hidden){await ensureLease();await refresh()}});window.addEventListener('pageshow',()=>{ensureLease()});window.addEventListener('focus',()=>{ensureLease()});window.addEventListener('pagehide',()=>{releaseLease()});/* QA isolation: service worker registration intentionally disabled */}catch(err){writer=false;epoch=null;leaseReason='初期化または記録読込に失敗しました。入力を停止しています';showAlert('初期化に失敗しました。入力を停止しました：'+err.message,'danger');try{render()}catch(_){}}})();})();
+if(currentTab==='settings')void renderBackupOverview();setInterval(()=>{if(!document.hidden)ensureLease()},3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void stage23ResumeRefresh()});window.addEventListener('pageshow',()=>{ensureLease()});window.addEventListener('focus',()=>{ensureLease()});window.addEventListener('pagehide',()=>{releaseLease()});/* QA isolation: service worker registration intentionally disabled */}catch(err){writer=false;epoch=null;leaseReason='初期化または記録読込に失敗しました。入力を停止しています';showAlert('初期化に失敗しました。入力を停止しました：'+err.message,'danger');try{render()}catch(_){}}})();})();
 </script><script defer src="./p8-control-bridge.js"></script></body></html>
