@@ -3,17 +3,31 @@
 const frame=document.getElementById('p31-frame');
 
  // Stage23 QA diagnostics: only read on explicit request; no polling or writes.
+ const stage23UiSamples=new Map();
+ function stage23UiRecord(key,elapsed){
+  if(!Number.isFinite(elapsed)||elapsed<0||!key)return;
+  if(!stage23UiSamples.has(key)&&stage23UiSamples.size>=32)return;
+  const values=stage23UiSamples.get(key)||[];values.push(elapsed);if(values.length>100)values.shift();stage23UiSamples.set(key,values);
+ }
+ function stage23UiStats(){
+  return Array.from(stage23UiSamples,([type,values])=>{
+   const a=values.slice().sort((x,y)=>x-y),n=a.length;
+   return {type,n,median:Math.round((a[Math.floor((n-1)/2)]+a[Math.floor(n/2)])/2),p95:Math.round(a[Math.ceil(n*.95)-1]),max:Math.round(a[n-1])};
+  });
+ }
  function stage23PerfReport(d){
   if(!d||!['compact','full'].includes(d.mode))return '診断情報を取得できません。';
   const fields=[['動作モード',d.mode==='compact'?'コンパクト':'全履歴'],['保持イベント数',d.heldEvents],['全イベント数',d.totalEvents],['実戦数',d.sessionCount],['全履歴再取得',d.full],['コンパクト更新',d.compact],['差分更新',d.append],['新規実戦軽量更新',d.creation],['更新合計',d.refreshes],['最終更新時間（ms）',d.lastMs],['最大更新時間（ms）',d.maxMs]];
-  return fields.map(([k,v])=>k+'：'+(typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ja-JP'):typeof v==='string'?v:'—')).join('\n');
+  const rows=fields.map(([k,v])=>k+'：'+(typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ja-JP'):typeof v==='string'?v:'—'));
+  const format=items=>items.length?items.map(x=>x.type+'：'+x.n+'回 / 中央 '+x.median+' / P95 '+x.p95+' / 最大 '+x.max).join('\n'):'未計測';
+  return rows.join('\n')+'\n\n表側の操作時間（ms）\n'+format(stage23UiStats())+'\n\n内部保存時間（ms）\n'+format(Array.isArray(d.operations)?d.operations:[]);
  }
  function stage23InstallPerfPanel(){
   const panel=document.getElementById('panel-settings');
   if(!panel||document.getElementById('stage23-perf-panel'))return;
   const section=document.createElement('section');section.id='stage23-perf-panel';section.className='section-card';
   const h=document.createElement('h2');h.className='section-title';h.textContent='性能診断（工程23）';
-  const note=document.createElement('p');note.className='muted';note.textContent='検証用・読み取り専用。回数はアプリ再読み込みでリセットされます。更新時間は内部更新処理のみで、ボタン操作全体の時間ではありません。';
+  const note=document.createElement('p');note.className='muted';note.textContent='検証用・読み取り専用。回数はアプリ再読み込みでリセットされます。更新時間は内部更新のみ。表側の操作時間は処理受付からロック解除・同期描画処理まで（確認待ち、画面の実描画は除外）。成功操作の直近100件を集計します。';
   const btn=document.createElement('button');btn.type='button';btn.textContent='性能診断を表示・更新';
   const report=document.createElement('pre');report.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;margin:12px 0 0';report.setAttribute('role','status');report.setAttribute('aria-live','polite');report.textContent='未取得';
   btn.addEventListener('click',()=>{try{report.textContent=stage23PerfReport(frame?.contentWindow?.__p8PerfApi?.snapshot());}catch(_e){report.textContent='診断情報を取得できません。';}});
@@ -126,15 +140,15 @@ async function correctLastFruit(role){
  if(!foregroundUnchanged(epoch)||p8WriteBlocked()){
   setDirectStatus('操作状態が変わりました。保存状態を確認してください。');return;
  }
- directPending=true;updateDirectButtons();setDirectStatus(name+'の訂正を保存中…');
+ const perfStarted=performance.now(),perfKey='訂正'+role;let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus(name+'の訂正を保存中…');
  try{
   let result;
   try{result=await api.apply(match.sequence,'cancel',snapshot.sessionId);}
   catch(_e){result={status:'unknown'};}
-  if(result?.status==='saved-and-refreshed')setDirectStatus(name+'を1回訂正しました。');
+  if(result?.status==='saved-and-refreshed'){perfOK=true;setDirectStatus(name+'を1回訂正しました。');}
   else if(result?.status==='rejected')setDirectStatus('訂正できませんでした：'+(result.reason||'対象を確認してください。'));
   else{directUncertain=true;setDirectStatus('保存結果が不明です。再操作せず、記録の照合を行ってください。');}
- }finally{directPending=false;updateDirectButtons();}
+ }finally{directPending=false;updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 document.querySelectorAll('[data-fruit-minus]').forEach(btn=>btn.addEventListener('click',()=>{void correctLastFruit(btn.dataset.fruitMinus);}));
 
@@ -149,10 +163,10 @@ async function directCount(role){
  try{bonusState=api.bonusActions();}catch(_e){}
  if(!bonusState||!bonusState.ready){setDirectStatus('ボーナス状態を確認できません。保存はしていません。');return;}
  if(bonusState.completion||bonusState.pendingCount>0){await showIncompleteBonusWarning();return;}
- directPending=true;updateDirectButtons();setDirectStatus('保存処理中…');
+ const perfStarted=performance.now(),perfKey=role==='grape'?'ぶどう':'チェリー';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('保存処理中…');
  try{
    const result=await api.count(role);
-   if(result.status==='saved-and-refreshed'){
+   if(result.status==='saved-and-refreshed'){perfOK=true;
      setDirectStatus(`${role==='grape'?'ぶどう':'チェリー'}を保存しました。`);sync();window.__stage12Flash?.(role);
    } else if(result.status==='rejected'){
      setDirectStatus('入力は受け付けられませんでした。実戦画面の状態を確認してください。');
@@ -160,7 +174,7 @@ async function directCount(role){
      directUncertain=true;setDirectStatus('保存結果が確定できません。再タップせず、下の「保存データを確認」を使ってください。');
    }
  }catch(_e){directUncertain=true;setDirectStatus('保存結果不明。再入力せず、下の「保存データを確認」を使ってください。');}
- finally{directPending=false;updateDirectButtons();}
+ finally{directPending=false;updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 // First D07F-native write flow. P31 still owns acceptance, persistence and replay.
 const bonusDialog=document.createElement('dialog');
@@ -259,18 +273,18 @@ bonusDialog.querySelector('#p8-bonus-save').addEventListener('click',async()=>{
  const btn=bonusDialog.querySelector('#p8-bonus-save');
  const feedback=bonusDialog.querySelector('#p8-bonus-feedback');
  const type=bonusType, trigger=bonusDialog.querySelector('#p8-bonus-trigger').value;
- directPending=true;btn.disabled=true;updateDirectButtons();feedback.textContent='保存処理中…';
+ const perfStarted=performance.now(),perfKey=type+'当選';let perfOK=false;directPending=true;btn.disabled=true;updateDirectButtons();feedback.textContent='保存処理中…';
  try{
   const api=frame.contentWindow?.__p8CountApi;
   if(!api?.state().ready){feedback.textContent='入力権限がないため記録できません。';return;}
   if(typeof api.awardBonusAtGames!=='function'){feedback.textContent='工程19の保存機能に接続できません。保存していません。';return;}
   const result=await api.awardBonusAtGames(type,trigger,stage19BonusDraft,stage19BonusContext.measuredBoth,stage19BonusContext.current,stage19BonusContext.sessionId);
-  if(result.status==='saved-and-refreshed'){
+  if(result.status==='saved-and-refreshed'){perfOK=true;
    bonusDialog.close();bonusType=null;setDirectStatus(type+'を保存しました。');sync();window.__stage12Flash?.(type);
   }else if(result.status==='rejected'){feedback.textContent=result.reason||'操作を受け付けられませんでした。実戦状態を確認してください。';}
   else {directUncertain=true;feedback.textContent='保存結果を確認できません。再操作しないで保存照合を行ってください。';setDirectStatus(feedback.textContent);}
  }catch(_e){directUncertain=true;feedback.textContent='保存結果不明です。再操作しないでください。';setDirectStatus(feedback.textContent);}
- finally{directPending=false;btn.disabled=false;updateDirectButtons();}
+ finally{directPending=false;btn.disabled=false;updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 });
 bonusDialog.addEventListener('cancel',e=>{if(directPending)e.preventDefault();});
 bonusDialog.querySelector('form').addEventListener('submit',e=>{if(directPending)e.preventDefault();});
@@ -285,14 +299,14 @@ async function stage19FinishOrCancel(action){
  const epoch=foregroundEpoch;
  if(action==='cancel'&&!await v122Confirm(target.type+'当選を取り消しますか？\nゲーム数はそのまま保持します。'))return;
  if(!foregroundUnchanged(epoch)||p8WriteBlocked())return;
- directPending=true;updateDirectButtons();syncCompletion();setDirectStatus('保存処理中…');
+ const perfStarted=performance.now(),perfKey=action==='complete'?'ボーナス終了':'当選取消';let perfOK=false;directPending=true;updateDirectButtons();syncCompletion();setDirectStatus('保存処理中…');
  try{
   const result=await api.stage19FinishOrCancel(action,target);
-  if(result.status==='saved-and-refreshed'){setDirectStatus(action==='complete'?'ボーナス終了・0Gに戻しました。':'当選を取り消しました。ゲーム数は保持されています。');sync();}
+  if(result.status==='saved-and-refreshed'){perfOK=true;setDirectStatus(action==='complete'?'ボーナス終了・0Gに戻しました。':'当選を取り消しました。ゲーム数は保持されています。');sync();}
   else if(result.status==='rejected'){setDirectStatus(result.reason||'対象が変更されました。');sync();}
   else{directUncertain=true;setDirectStatus('保存結果が不明です。再操作せず保存記録を照合してください。');}
  }catch(_e){directUncertain=true;setDirectStatus('保存結果が不明です。再操作しないでください。');}
- finally{directPending=false;updateDirectButtons();syncCompletion();}
+ finally{directPending=false;updateDirectButtons();syncCompletion();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 async function directBonusAction(action){
  if(action==='complete')return stage19FinishOrCancel('complete');
@@ -353,14 +367,14 @@ async function directUndo(){
  if(!foregroundUnchanged(confirmationEpoch)||p8WriteBlocked()){
   setDirectStatus('確認中に画面または保存状態が変わったためUndoは開始していません。再確認してください。');sync();return;
  }
- directPending=true;updateDirectButtons();setDirectStatus('Undo保存処理中…');
+ const perfStarted=performance.now(),perfKey='Undo';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('Undo保存処理中…');
  try{
   const result=await api.undoLatest();
-  if(result.status==='saved-and-refreshed'){setDirectStatus('直前操作の取消を保存しました。');sync();}
+  if(result.status==='saved-and-refreshed'){perfOK=true;setDirectStatus('直前操作の取消を保存しました。');sync();}
   else if(result.status==='rejected'){setDirectStatus(result.reason||'操作状態が変わりました。Undoは実行していません。');sync();}
   else{directUncertain=true;setDirectStatus('Undoの保存結果が不明です。再実行せず保存記録を照合してください。');}
  }catch(_e){directUncertain=true;setDirectStatus('Undoの保存結果が不明です。再操作しないでください。');}
- finally{directPending=false;updateDirectButtons();}
+ finally{directPending=false;updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 // Modal/confirmation operations are invoked only after the P31 pane is visibly opened.
 // The P31 native handlers own cancellation, dependency checks, and event persistence.
@@ -572,13 +586,13 @@ async function directSessionTransition(action){
  const confirmationEpoch=foregroundEpoch;
  if(!await v122Confirm(message))return;
  if(!foregroundUnchanged(confirmationEpoch)||p8WriteBlocked()){sessionStatusEl.textContent='確認中に画面または保存状態が変わりました。操作は開始していません。';return;}
- directPending=true;populateSessionSelect();sessionStatusEl.textContent='保存処理中…';
+ const perfStarted=performance.now(),perfKey='実戦'+action;let perfOK=false;directPending=true;populateSessionSelect();sessionStatusEl.textContent='保存処理中…';
  try{const result=await api.transition(action);
-  if(result.status==='saved-and-refreshed'){sessionStatusEl.textContent='実戦状態を保存しました。';sync();}
+  if(result.status==='saved-and-refreshed'){perfOK=true;sessionStatusEl.textContent='実戦状態を保存しました。';sync();}
   else if(result.status==='rejected')sessionStatusEl.textContent='状態が変更されたため操作できません。';
   else{directUncertain=true;sessionStatusEl.textContent='保存結果が不明です。再操作しないでください。';}
  }catch(_e){directUncertain=true;sessionStatusEl.textContent='保存結果が不明です。再操作しないでください。';}
- finally{directPending=false;populateSessionSelect();updateDirectButtons();}
+ finally{directPending=false;populateSessionSelect();updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 // Stage 11: Reuse the existing hall observation form in a modal.
 // Only the presentation moves; the P31 ledger/save API and form handler remain unchanged.
@@ -665,14 +679,14 @@ createDialog.querySelector('#p8-create-save').addEventListener('click',async()=>
  const input={date:get('p8-create-date'),store:get('p8-create-store'),machine:get('p8-create-machine')==='other'?get('p8-create-machine-other'):get('p8-create-machine'),number:get('p8-create-number')};
  const feedback=document.getElementById('p8-create-feedback');
  if(!input.date||!input.store||!input.machine){feedback.textContent='日付・店舗・機種を入力してください。';return;}
- const button=createDialog.querySelector('#p8-create-save');directPending=true;button.disabled=true;feedback.textContent='保存しています…';updateDirectButtons();
+ const button=createDialog.querySelector('#p8-create-save');const perfStarted=performance.now(),perfKey='新規実戦';let perfOK=false;directPending=true;button.disabled=true;feedback.textContent='保存しています…';updateDirectButtons();
  try{
   const result=await frame.contentWindow?.__p8SessionApi?.create(input);
-  if(result?.status==='saved-and-refreshed'){const id=frame.contentWindow?.__p8SessionApi?.state()?.selectedId; if(id){setMeasuredPreference(id,document.getElementById('p8-create-measured').checked);lastMeasuredSession=null;restoreMeasuredPreference();}createDialog.close();sessionStatusEl.textContent='新規実戦を保存しました。ホール累計は任意です。';sync();requestAnimationFrame(()=>{document.getElementById('p8-hall-status').textContent='着席時のホール累計を入力できます。分からない場合はスキップしてください。';window.__p8OpenHallDialog?.(true);});}
+  if(result?.status==='saved-and-refreshed'){perfOK=true;const id=frame.contentWindow?.__p8SessionApi?.state()?.selectedId; if(id){setMeasuredPreference(id,document.getElementById('p8-create-measured').checked);lastMeasuredSession=null;restoreMeasuredPreference();}createDialog.close();sessionStatusEl.textContent='新規実戦を保存しました。ホール累計は任意です。';sync();requestAnimationFrame(()=>{document.getElementById('p8-hall-status').textContent='着席時のホール累計を入力できます。分からない場合はスキップしてください。';window.__p8OpenHallDialog?.(true);});}
   else if(result?.status==='rejected'){feedback.textContent=result.reason||'入力または権限を確認してください。';}
   else{directUncertain=true;feedback.textContent='保存結果が不明です。再作成せず保存記録を照合してください。';sessionStatusEl.textContent=feedback.textContent;}
  }catch(_e){directUncertain=true;feedback.textContent='保存結果が不明です。再作成しないでください。';sessionStatusEl.textContent=feedback.textContent;}
- finally{directPending=false;button.disabled=false;populateSessionSelect();updateDirectButtons();}
+ finally{directPending=false;button.disabled=false;populateSessionSelect();updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 });
 createDialog.addEventListener('cancel',e=>{if(directPending)e.preventDefault();});
 createDialog.addEventListener('close',()=>{document.activeElement?.blur?.();});
@@ -716,8 +730,9 @@ document.querySelectorAll('[data-p8-session-action]').forEach(btn=>btn.addEventL
 sessionSelect.addEventListener('change',()=>{sessionSelect.dataset.userChoice='true';});
 document.getElementById('p8-session-switch-btn')?.addEventListener('click',async()=>{
  if(p8WriteBlocked()){sessionStatusEl.textContent='未照合の保存状態があります。';return;}
+ const perfStarted=performance.now();
  const result=await frame.contentWindow?.__p8SessionApi?.select(sessionSelect.value);
- if(result?.status==='selected'){delete sessionSelect.dataset.userChoice;sessionStatusEl.textContent='選択した実戦を開きました。';populateSessionSelect();sync();}
+ if(result?.status==='selected'){delete sessionSelect.dataset.userChoice;sessionStatusEl.textContent='選択した実戦を開きました。';populateSessionSelect();sync();stage23UiRecord('実戦切り替え',performance.now()-perfStarted);}
  else sessionStatusEl.textContent='実戦を切り替えられません。保存状態を確認してください。';
 });
 frame.addEventListener('load',populateSessionSelect);
@@ -757,15 +772,15 @@ async function directGames(change=null,stage19Entry=null){
  if(bonusState.completion||bonusState.pendingCount>0){
    await showIncompleteBonusWarning();return;
  }
- directPending=true;updateDirectButtons();setDirectStatus('現在Gを保存しています…');
+ const perfStarted=performance.now(),perfKey=change===50?'+50G':change===100?'+100G':change===-10?'-10G':'G直接入力';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('現在Gを保存しています…');
  try{
    const result=await api.setCurrentGames(target,document.getElementById('p8-measured').checked);
-   if(result.status==='saved-and-refreshed'){
+   if(result.status==='saved-and-refreshed'){perfOK=true;
      field.value='';setDirectStatus('現在G '+target+'G を保存しました。');sync();
    }else if(result.status==='rejected')setDirectStatus(result.reason||'入力できません。実戦状態を確認してください。');
    else{directUncertain=true;setDirectStatus('保存結果が不明です。再入力せず「保存データを確認」を使ってください。');}
  }catch(_e){directUncertain=true;setDirectStatus('保存結果が不明です。再入力せず保存記録を照合してください。');}
- finally{directPending=false;updateDirectButtons();}
+ finally{directPending=false;updateDirectButtons();if(perfOK)stage23UiRecord(perfKey,performance.now()-perfStarted);}
 }
 // Normal keypad uses the same existing save gate and current-G API as the direct input button.
 window.__stage19NormalKeypad=Object.freeze({
