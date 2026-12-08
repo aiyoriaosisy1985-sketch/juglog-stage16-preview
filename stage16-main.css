@@ -188,7 +188,7 @@ html[data-theme=light] #p8-create-dialog input{background:#fff;color:#173b31;bor
   #panel-play>.button-grid>.keywrap:nth-child(4){grid-column:3;grid-row:4 / span 2}
   #panel-play>.button-grid>.keywrap{min-height:0;align-self:stretch}
   #panel-play>:not(.heading):not(.statline):not(.entry):not(.settlement):not(.button-grid){grid-column:1/-1}
-  #panel-graph #p8-estimated-net svg,#panel-graph #stage12-bonus-timeline svg,#panel-graph #p8-net-graph svg,#panel-graph #stage24-grape-content svg{display:block;width:100%;height:auto;max-width:none;}
+  #panel-graph #p8-estimated-net svg,#panel-graph #stage12-bonus-timeline svg,#panel-graph #p8-net-graph svg,#panel-graph #stage24-grape-content svg{display:block;width:100%;height:auto;max-width:none;max-height:min(220px,55dvh);}
   html .bottom{height:calc(46px + env(safe-area-inset-bottom));padding:1px 4px max(1px,env(safe-area-inset-bottom))}
   html .bottom button{min-height:44px;font-size:10px;gap:0;border-radius:8px;padding:0 2px}
   html .bottom svg{width:16px;height:16px}

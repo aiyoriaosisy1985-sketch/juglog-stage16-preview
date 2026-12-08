@@ -53,11 +53,12 @@ function render(snap){
  const summary=document.createElement('div');summary.className='p8-data-grid';summary.innerHTML='<div>本人G<strong></strong></div><div>推定差枚<strong></strong></div>';
  summary.querySelectorAll('strong')[0].textContent=result.games.toLocaleString('ja-JP')+'G';
  summary.querySelectorAll('strong')[1].textContent=(result.net>=0?'+':'')+result.net.toLocaleString('ja-JP')+'枚';host.append(summary);
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 340 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人ゲーム数を横軸とする推定差枚。実測差枚ではありません');
+ const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches,right=wide?702:322;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',wide?'0 0 720 220':'0 0 340 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人ゲーム数を横軸とする推定差枚。実測差枚ではありません');
  const ys=result.points.map(p=>p.net), ymin=Math.min(0,...ys),ymax=Math.max(0,...ys),range=Math.max(100,ymax-ymin),lo=ymin-range*.08,hi=ymax+range*.08;
- const px=x=>42+(x/Math.max(1,result.games))*280,py=y=>178-(y-lo)/(hi-lo)*154;
+ const px=x=>42+(x/Math.max(1,result.games))*(right-42),py=y=>178-(y-lo)/(hi-lo)*154;
  function el(tag,attrs,txt){const a=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>a.setAttribute(k,String(v)));if(txt!==undefined)a.textContent=txt;svg.append(a);return a;}
- el('line',{x1:42,y1:py(0),x2:323,y2:py(0),stroke:'currentColor',opacity:'.65','stroke-dasharray':'4 4'});
+ el('line',{x1:42,y1:py(0),x2:right+1,y2:py(0),stroke:'currentColor',opacity:'.65','stroke-dasharray':'4 4'});
  const displayPoints=[];for(const item of result.points){if(displayPoints.length&&displayPoints.at(-1).games===item.games){displayPoints[displayPoints.length-1]=item;}else displayPoints.push(item);}
  el('polyline',{points:displayPoints.map(p=>px(p.games).toFixed(1)+','+py(p.net).toFixed(1)).join(' '),fill:'none',stroke:'#50d7ad','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
  // Candidate6: label collision checks cover neighboring text, award markers and
@@ -89,7 +90,7 @@ function render(snap){
   let place=null;
   for(const offsetY of [-17,-32,20,35,-47,50]){
    for(const offsetX of [0,-24,24,-48,48]){
-    const x=Math.max(44+width/2,Math.min(320-width/2,cx+offsetX)),y=cy+offsetY;
+    const x=Math.max(44+width/2,Math.min(right-2-width/2,cx+offsetX)),y=cy+offsetY;
     if(y<14||y>182)continue;
     const box={left:x-width/2,right:x+width/2,top:y-11,bottom:y+3};
     if(!occupiedLabels.every(b=>box.right<b.left-4||box.left>b.right+4||box.bottom<b.top-3||box.top>b.bottom+3))continue;
@@ -113,10 +114,11 @@ if(typeof module!=='undefined'&&module.exports)module.exports={build,models:MODE
 if(typeof document==='undefined')return;
 const parent=document.getElementById('panel-graph');if(!parent)return;
 const area=document.createElement('section');area.id='p8-estimated-net';area.className='section-card';const old=parent.querySelector('.section-card');parent.insertBefore(area,old);
-let prev='';function update(){if(document.hidden||parent.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_){}const sig=JSON.stringify(snap);if(sig!==prev){render(snap);prev=sig;}}
+let prev='';function update(){if(document.hidden||parent.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_){}const sig=String(window.matchMedia('(orientation:landscape) and (min-width:640px)').matches)+JSON.stringify(snap);if(sig!==prev){render(snap);prev=sig;}}
 // Stage23: display-only polling; refresh when the graph becomes visible.
 if(typeof MutationObserver==='function')new MutationObserver(update).observe(parent,{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('visibilitychange',update);
+window.matchMedia('(orientation:landscape) and (min-width:640px)').addEventListener('change',update);
 document.getElementById('p31-frame')?.addEventListener('load',update);
 setInterval(update,1400);update();
 })(typeof window!=='undefined'?window:globalThis);

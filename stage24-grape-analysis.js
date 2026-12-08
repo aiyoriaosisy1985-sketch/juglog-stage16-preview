@@ -65,11 +65,12 @@ function render(){
   if(r.tail)el('p','G未確定のぶどう '+r.tail+'回（確率未確定）',host);
   const all=r.points,valid=all.filter(p=>p.rate!==null);
   if(!valid.length){el('p','表示できる確定実測点がありません。',host);return;}
-  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 220');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人Gに対する記録時点の累計ぶどう確率');
+  const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches,right=wide?706:326;
+  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',wide?'0 0 720 220':'0 0 340 220');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人Gに対する記録時点の累計ぶどう確率');
   const add=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt!==undefined)e.textContent=txt;svg.append(e);return e;};
   let lo=Infinity,hi=-Infinity;for(const p of valid){lo=Math.min(lo,p.rate);hi=Math.max(hi,p.rate);}lo=Math.max(0,lo-.25);hi+=.25;
-  const x=n=>48+n/Math.max(1,r.g)*278,y=n=>25+(n-lo)/(hi-lo)*160;
-  for(let i=0;i<5;i++){const n=lo+(hi-lo)*i/4;add('line',{x1:48,x2:326,y1:y(n),y2:y(n),stroke:'currentColor',opacity:.18});add('text',{x:44,y:y(n)+3,'text-anchor':'end','font-size':10,fill:'currentColor'},'1/'+n.toFixed(1));}
+  const x=n=>48+n/Math.max(1,r.g)*(right-48),y=n=>25+(n-lo)/(hi-lo)*160;
+  for(let i=0;i<5;i++){const n=lo+(hi-lo)*i/4;add('line',{x1:48,x2:right,y1:y(n),y2:y(n),stroke:'currentColor',opacity:.18});add('text',{x:44,y:y(n)+3,'text-anchor':'end','font-size':10,fill:'currentColor'},'1/'+n.toFixed(1));}
   for(const n of [0,Math.round(r.g/2),r.g])add('text',{x:x(n),y:205,'text-anchor':n===0?'start':n===r.g?'end':'middle','font-size':10,fill:'currentColor'},n+'G');
   // Bounded rendering; keep exact calculation and break lines at missing points.
   const stride=Math.max(1,Math.ceil(all.length/600));let d='',open=false;
@@ -99,5 +100,5 @@ function select(){
 }
 for(const btn of buttons)btn.addEventListener('click',()=>{mode.value=btn.dataset.stage24GraphMode;select();});
 if(typeof MutationObserver==='function')new MutationObserver(()=>update()).observe(panel,{attributes:true,attributeFilter:['hidden']});
-frame.addEventListener('load',()=>{lastApi=lastRev=null;update(true);});document.addEventListener('visibilitychange',()=>update());setInterval(update,1400);select();
+frame.addEventListener('load',()=>{lastApi=lastRev=null;update(true);});document.addEventListener('visibilitychange',()=>update());window.matchMedia('(orientation:landscape) and (min-width:640px)').addEventListener('change',()=>{if(!document.hidden&&!panel.hidden&&mode.value==='grape'&&result)render();});setInterval(update,1400);select();
 })(typeof window!=='undefined'?window:globalThis);
