@@ -1842,7 +1842,7 @@ function txPromise(t){return new Promise((res,rej)=>{t.oncomplete=()=>res();t.on
 async function claim(force=false){const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),prev=(await req(s.get('lease')))?.value,now=Date.now(),alive=prev&&prev.expiresAt>now&&prev.ownerId!==clientId;if(alive&&!force){await txPromise(t);writer=false;epoch=null;leaseReason='別画面に入力権限があります';leaseWaitSeconds=Math.max(1,Math.ceil((prev.expiresAt-now)/1000));return false}if(alive&&force){t.abort();throw Error('別画面の入力権限が有効です')}epoch=prev?.ownerId===clientId?prev.epoch:(prev?.epoch||0)+1;s.put({key:'lease',value:{ownerId:clientId,epoch,expiresAt:now+12000,updatedAt:now}});await txPromise(t);writer=true;leaseReason='';leaseWaitSeconds=null;return true}
 async function heartbeat(){if(!db||!writer||document.hidden)return;try{const t=db.transaction('metadata','readwrite'),s=t.objectStore('metadata'),p=(await req(s.get('lease')))?.value,now=Date.now();if(!p||p.ownerId!==clientId||p.epoch!==epoch||p.expiresAt<=now){t.abort();writer=false;epoch=null;leaseReason=!p?'入力権限記録が見つかりません':p.ownerId!==clientId?'別画面に入力権限が移りました':p.epoch!==epoch?'入力権限の世代が変わりました':'入力権限の期限が切れました';leaseWaitSeconds=p?.expiresAt>now?Math.ceil((p.expiresAt-now)/1000):null;render();return}p.expiresAt=now+12000;p.updatedAt=now;s.put({key:'lease',value:p});await txPromise(t)}catch{writer=false;epoch=null;leaseReason='入力権限の更新に失敗しました。保存状態を確認してください';leaseWaitSeconds=null;render()}}
 async function ensureLease(){
- if(!db||document.hidden)return false;
+ if(!db||document.hidden||stage23RestoreActive||p8RestoreRequiresVerification)return false;
  if(leaseTask)return leaseTask;
  leaseChecking=true;
  leaseTask=(async()=>{
@@ -4429,6 +4429,7 @@ async function p8ValidateBackupFile(f){
 }
 $('importFile').onchange=async e=>{if(e.target.files[0])await p8ValidateBackupFile(e.target.files[0]);};
 let p8RestoreRequiresVerification=false;
+let stage23RestoreActive=false;
 // Bound the number of outstanding IndexedDB requests without splitting atomic restore.
 function stage23RestoreBatches(store,events,progress=()=>{},batchSize=128){
  return new Promise((resolve,reject)=>{
@@ -4453,10 +4454,11 @@ function stage23RestoreBatches(store,events,progress=()=>{},batchSize=128){
  });
 }
 $('restoreBtn').onclick=async(progress=null)=>{
- p8RestoreRequiresVerification=false;
+ if(p8RestoreRequiresVerification||stage23RestoreActive)return;
  // Avoid reporting a previous restore attempt as the outcome of this invocation.
  $('importResult').textContent='復元は開始していません。';
- if(!validatedImport||!writer||busy||pending.length||p8JournalRead()||readCheckpointPending()||document.hidden){alert('入力権限・未保存操作・画面状態を確認してください');return}
+ if(!validatedImport||busy||pending.length||p8JournalRead()||readCheckpointPending()||document.hidden){alert('未保存操作・画面状態・ファイル検証状態を確認してください');return}
+ if(!await ensureLease()){ $('importResult').textContent='復元未開始：'+leaseReason;return; }
  const selectedImport=validatedImport;
  try{
   const t0=db.transaction('events','readonly'),done0=txPromise(t0);done0.catch(()=>{});
@@ -4479,9 +4481,10 @@ $('restoreBtn').onclick=async(progress=null)=>{
  if(!approved)return;
  // Recheck after the native confirm dialog: another action may have started.
  if(validatedImport!==selectedImport||busy||pending.length||p8JournalRead()||readCheckpointPending()||!writer||document.hidden){$('importResult').textContent='復元確認中に入力状態が変化しました。復元を開始しません。';return}
+ if(!await ensureLease()||validatedImport!==selectedImport||busy||pending.length||p8JournalRead()||readCheckpointPending()||document.hidden||p8RestoreRequiresVerification)return;
  let restoreData=validatedImport;
  const report=message=>{ $('importResult').textContent=message; if(typeof progress==='function')try{progress(message)}catch(_e){} };
- busy=true;render();
+ stage23RestoreActive=true;busy=true;render();
  report('復元準備中…');
  let t;
  try{
@@ -4535,6 +4538,10 @@ $('restoreBtn').onclick=async(progress=null)=>{
    if(restoreData.events.length&&stage23ScopeAudit(restoreData.events))ms.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:restoreData.events.length,tailId:restoreData.events.at(-1).eventId}});
    else ms.delete(STAGE23_SCOPE_KEY);
   }
+  // Renew inside the same exclusive transaction, after the final event batch.
+  // No other writer can change the lease while this transaction is active.
+  const renewedAt=Date.now();
+  ms.put({key:'lease',value:{...current,expiresAt:renewedAt+12000,updatedAt:renewedAt}});
   report('復元記録の確定中…');
   await restoreDone;
  }catch(err){
@@ -4545,7 +4552,7 @@ $('restoreBtn').onclick=async(progress=null)=>{
   writer=false;epoch=null;leaseReason='復元結果を確認できません。再読み込み後に保存されている実戦記録を確認してください';
   validatedImport=null;$('restoreBtn').disabled=true;
   $('importResult').textContent='復元処理の結果が確定できません。入力を停止しました。復元を繰り返さず、ページ再読み込み後に保存されている実戦記録を確認してください：'+err.message;
-  busy=false;try{render()}catch(_renderError){}
+  stage23RestoreActive=false;busy=false;try{render()}catch(_renderError){}
   return;
  }
  // Keep the write fence active until the committed DB state is loaded into the UI.
@@ -4557,13 +4564,14 @@ $('restoreBtn').onclick=async(progress=null)=>{
  try{
   await refresh();
   await renderBackupOverview();
-  $('importResult').textContent='復元完了。原本イベントとチェックポイントを保存しました。';
-  busy=false;render();
+  if(!document.hidden){await heartbeat();if(!writer)await claim(false);}
+  $('importResult').textContent='復元完了。原本イベントとチェックポイントを保存しました。'+(writer?'':' 入力権限：'+leaseReason);
+  stage23RestoreActive=false;busy=false;render();
  }catch(err){
   p8RestoreRequiresVerification=true;
   writer=false;epoch=null;leaseReason='復元確定後の画面再読込に失敗しました。再起動後に記録を確認してください';
   $('importResult').textContent='実戦記録は保存済みですが、画面の再読込に失敗しました。入力を停止しました。再度「復元」を実行せず、ページを再読み込みして確認してください：'+err.message;
-  busy=false;
+  stage23RestoreActive=false;busy=false;
   try{render()}catch(_renderError){}
  }
 };
