@@ -8,11 +8,13 @@ function build(snap){
  const rate=(games,count,valid)=>valid&&games>0&&count>0?games/count:null;
  function point(){
   if(g<=0)return;
-  const p={g,grape,rate:rate(g,grape,measured===g&&!uncertain&&tail===0&&grape<=g)};
+  const p={g,grape,rate:rate(g,grape,measured===g&&!uncertain&&tail===0&&grape<=g&&ir<=ig)};
   if(points.at(-1)?.g===g)points[points.length-1]=p;else points.push(p);
  }
  function finish(type){
-  rows.push({type,g:ig,grape:ir,rate:rate(ig,ir,im===ig&&!intervalUncertain&&tail===0),incomplete:im!==ig||intervalUncertain||tail>0});
+  const incomplete=im!==ig||intervalUncertain||tail>0||ir>ig;
+  if(ir>ig)uncertain=true;
+  rows.push({type,g:ig,grape:ir,rate:rate(ig,ir,!incomplete),incomplete});
   ig=ir=im=tail=0;intervalUncertain=false;
  }
  for(const e of ev){
@@ -45,9 +47,10 @@ function build(snap){
   }
  }
  if(g!==s.personalG||grape!==s.grape||measured!==s.measuredG||bb!==s.bb||rb!==s.rb)return {ok:false,reason:'保存済み集計と一致しないため表示を停止しました。'};
- const current={type:blocked?'消化待ち':'未当選',g:ig,grape:ir,rate:rate(ig,ir,im===ig&&!intervalUncertain&&tail===0),incomplete:im!==ig||intervalUncertain||tail>0};
+ const currentIncomplete=im!==ig||intervalUncertain||tail>0||ir>ig;
+ const current={type:blocked?'消化待ち':'未当選',g:ig,grape:ir,rate:rate(ig,ir,!currentIncomplete),incomplete:currentIncomplete};
  if(!blocked||ig||ir)rows.push(current);
- return {ok:true,g,grape,measured,tail,points,rows,rate:rate(g,grape,measured===g&&!s.hasUnmeasuredG&&!uncertain&&tail===0&&grape<=g)};
+ return {ok:true,g,grape,measured,tail,points,rows,rate:rate(g,grape,measured===g&&!s.hasUnmeasuredG&&!uncertain&&tail===0&&grape<=g&&ir<=ig)};
 }
 root.Stage24Grape=Object.freeze({build});
 if(typeof document==='undefined')return;
