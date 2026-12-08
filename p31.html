@@ -2409,10 +2409,13 @@ async function stage23RebuildBounded(t,position){
   if(!stage23FullReadAllowed(n)||!n)throw Error('単一実戦の復旧上限超過または不正件数');
   const rows=(await req(es.index('sessionId').getAll(id))).sort((a,b)=>a.commitSequence-b.commitSequence);
   if(rows.length!==n||rows[0]?.type!=='SESSION_CREATED'||rows.filter(e=>e.type==='SESSION_CREATED').length!==1||!stage23ScopeAudit(rows))throw Error('実戦原本の構造が不正です');
+  const awarded=new Set();
   for(const e of rows){
    if(e.sessionId!==id||typeof e.operationId!=='string'||!e.operationId)throw Error('実戦または操作IDが不正です');
    if(operations.has(e.operationId)&&operations.get(e.operationId)!==id)throw Error('操作IDが複数実戦に存在します');
    operations.set(e.operationId,id);validateBackupEventPayload(e);
+   if(e.type==='BONUS_AWARDED')awarded.add(e.bonusId);
+   if(['BONUS_COMPLETED','BONUS_REVIEW_CONFIRMED'].includes(e.type)&&!awarded.has(e.bonusId))throw Error('元ボーナスが存在しません');
   }
   const records=stage23DerivedRecords(rows,id);
   if(records.length!==1)throw Error('実戦の再構築に失敗しました');
@@ -2420,6 +2423,7 @@ async function stage23RebuildBounded(t,position){
  }
  if(total!==position.count)throw Error('復旧対象件数が一致しません');
  const cps=await req(m.get(checkpointKey));
+ if(cps!=null&&!Array.isArray(cps.value))throw Error('保存済みチェックポイント形式が不正です');
  validateBackupCheckpoints(cps?.value??[],[],{sessions:new Set(ids),count:position.count});
  const manifest=stage23ListManifest(summaries,position);
  if(!manifest)throw Error('再構築した一覧の検証に失敗しました');
