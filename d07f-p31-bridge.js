@@ -19,6 +19,7 @@ const frame=document.getElementById('p31-frame');
   if(!d||!['compact','full'].includes(d.mode))return '診断情報を取得できません。';
   const fields=[['動作モード',d.mode==='compact'?'コンパクト':'全履歴'],['保持イベント数',d.heldEvents],['全イベント数',d.totalEvents],['実戦数',d.sessionCount],['全履歴再取得',d.full],['コンパクト更新',d.compact],['差分更新',d.append],['新規実戦軽量更新',d.creation],['更新合計',d.refreshes],['最終更新時間（ms）',d.lastMs],['最大更新時間（ms）',d.maxMs]];
   const rows=fields.map(([k,v])=>k+'：'+(typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ja-JP'):typeof v==='string'?v:'—'));
+  rows.push('入力権限：'+(d.leaseReason||'権限あり（異常理由なし）'),'軽量読込安全停止：'+(d.readBlocked===true?'あり':d.readBlocked===false?'なし':'未取得'),'停止理由：'+(d.readBlockReason||'なし'));
   const format=items=>items.length?items.map(x=>x.type+'：'+x.n+'回 / 中央 '+x.median+' / P95 '+x.p95+' / 最大 '+x.max).join('\n'):'未計測';
   const labels={'list-unverified':'一覧の整合性未確認','position-changed':'保存位置の変化','scope-audit-unverified':'範囲監査情報未確認','detail-unverified':'実戦詳細の照合不一致','detail-read-error':'実戦詳細の取得失敗','compact-state-changed':'軽量更新中の状態変化','append-readback-unverified':'保存後の差分照合未成立','pending-or-journal':'未保存・未照合操作あり'};
   const reasons=d.fallbackReasons?Object.entries(d.fallbackReasons).map(([k,n])=>(labels[k]||k)+'：'+n+'回').join('\n')||'なし':'未取得';
@@ -989,7 +990,8 @@ if(directUncertain||hasJournal()){
 }else if(directPending){
  status.textContent='保存処理中。ほかの操作はできません。';
 }else if(!capability?.writer){
- status.textContent='現在は閲覧のみ可能です。実戦の入力状態を確認してください。';
+ const diagnosis=frame.contentWindow?.__p8PerfApi?.snapshot();
+ status.textContent='現在は閲覧のみ可能です。'+(diagnosis?.leaseReason||'実戦の入力状態を確認してください。');
 }else if(capability?.pending>0||capability?.busy){
  status.textContent='未完了の保存操作があります。保存状態を確認してください。';
 }else if(capability?.ready){
