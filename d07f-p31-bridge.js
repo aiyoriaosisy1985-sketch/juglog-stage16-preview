@@ -775,7 +775,7 @@ async function directGames(change=null,stage19Entry=null){
  if(bonusState.completion||bonusState.pendingCount>0){
    await showIncompleteBonusWarning();return;
  }
- const perfStarted=performance.now(),perfKey=change===50?'+50G':change===-10?'-10G':'G直接入力';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('現在Gを保存しています…');
+ const perfStarted=performance.now(),perfKey=change===50?'+50G':change===-10?'-10G':'G直接入力';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('');
  try{
    const result=await api.setCurrentGames(target,document.getElementById('p8-measured').checked);
    if(result.status==='saved-and-refreshed'){perfOK=true;
