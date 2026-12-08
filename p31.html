@@ -4225,16 +4225,17 @@ $('preseatSave').onclick=async()=>{
  if(ok){$('preseatSave').disabled=true;preseatLatest=null;renderPreseatHistory();}
 };
 function backupName(date){const stamp=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('')+'_'+[date.getHours(),date.getMinutes(),date.getSeconds()].map(x=>String(x).padStart(2,'0')).join('');const suffix=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');return 'ジャグログ_backup_'+stamp+'_'+suffix+'.json'}
-function validateBackupCheckpoints(checkpoints,events){
+function validateBackupCheckpoints(checkpoints,events,verifiedBasis=null){
  if(!Array.isArray(checkpoints)||checkpoints.length>500)throw Error('チェックポイントの件数または形式が不正です');
- const sessions=new Set(events.filter(e=>e.type==='SESSION_CREATED').map(e=>e.sessionId));
+ const sessions=verifiedBasis?.sessions??new Set(events.filter(e=>e.type==='SESSION_CREATED').map(e=>e.sessionId));
+ const eventCount=verifiedBasis?.count??events.length;
  const ids=new Set();
  for(const cp of checkpoints){
   if(!cp||typeof cp!=='object'||Array.isArray(cp)||typeof cp.id!=='string'||!cp.id||ids.has(cp.id)||
    typeof cp.sessionId!=='string'||!sessions.has(cp.sessionId)||
    typeof cp.savedAt!=='string'||!Number.isFinite(Date.parse(cp.savedAt))||
    typeof cp.note!=='string'||cp.note.length>100||
-   !Number.isSafeInteger(cp.commitSequence)||cp.commitSequence<0||cp.commitSequence>events.length||
+   !Number.isSafeInteger(cp.commitSequence)||cp.commitSequence<0||cp.commitSequence>eventCount||
    !Number.isSafeInteger(cp.g)||cp.g<0||
    !(cp.current===null||(Number.isSafeInteger(cp.current)&&cp.current>=0))||
    ['bb','rb','grape','cherry'].some(k=>!Number.isSafeInteger(cp[k])||cp[k]<0))throw Error('チェックポイントのID・実戦・数値に不整合があります');
@@ -4455,11 +4456,16 @@ $('restoreBtn').onclick=async(progress=null)=>{
  p8RestoreRequiresVerification=false;
  // Avoid reporting a previous restore attempt as the outcome of this invocation.
  $('importResult').textContent='復元は開始していません。';
- if(!validatedImport||!writer||busy||pending.length||readCheckpointPending()||document.hidden){alert('入力権限・未保存操作・画面状態を確認してください');return}
- let existing;
- try{existing=await allEvents()}catch(err){$('importResult').textContent='復元前の保存記録の確認に失敗しました（復元は開始していません）：'+err.message;return}
- if(existing.length&&!validatedImport.individual){alert('実戦データが存在します。安全のため上書き・統合は行いません。');return}
- if(validatedImport.individual){const incoming=validatedImport.events[0].sessionId;if(existing.some(e=>e.sessionId===incoming)){ $('importResult').textContent='登録済み実戦のため追加を拒否しました。既存記録は変更していません。';return; }}
+ if(!validatedImport||!writer||busy||pending.length||p8JournalRead()||readCheckpointPending()||document.hidden){alert('入力権限・未保存操作・画面状態を確認してください');return}
+ const selectedImport=validatedImport;
+ try{
+  const t0=db.transaction('events','readonly'),done0=txPromise(t0);done0.catch(()=>{});
+  const es0=t0.objectStore('events');
+  const n=await req(selectedImport.individual?es0.index('sessionId').count(selectedImport.events[0].sessionId):es0.count());
+  await done0;
+  if(n){$('importResult').textContent=selectedImport.individual?'登録済み実戦のため追加を拒否しました。既存記録は変更していません。':'実戦データが存在します。安全のため上書き・統合は行いません。';return;}
+ }catch(err){$('importResult').textContent='復元前の確認に失敗しました（未開始）：'+(err?.message||String(err));return;}
+ if(validatedImport!==selectedImport)return;
  // Confirmation is rendered by D07F, not by a hidden iframe.
  let approved=false;
  try{
@@ -4472,7 +4478,7 @@ $('restoreBtn').onclick=async(progress=null)=>{
  }catch(_error){approved=false}
  if(!approved)return;
  // Recheck after the native confirm dialog: another action may have started.
- if(busy||pending.length||readCheckpointPending()||!writer||document.hidden){$('importResult').textContent='復元確認中に入力状態が変化しました。復元を開始しません。';return}
+ if(validatedImport!==selectedImport||busy||pending.length||p8JournalRead()||readCheckpointPending()||!writer||document.hidden){$('importResult').textContent='復元確認中に入力状態が変化しました。復元を開始しません。';return}
  let restoreData=validatedImport;
  const report=message=>{ $('importResult').textContent=message; if(typeof progress==='function')try{progress(message)}catch(_e){} };
  busy=true;render();
@@ -4493,18 +4499,34 @@ $('restoreBtn').onclick=async(progress=null)=>{
    if(!restoreData.individual&&priorCheckpointRecord.value.length!==0)throw Error('既存チェックポイントがあるため復元できません');
   }
   if(restoreData.individual){
-   const [existingRows,last]=await Promise.all([req(es.getAll()),req(ms.get('sequence'))]);
-   if(existingRows.length!==count||(last?.value??0)!==count)throw Error('保存済み記録の順序に不整合があります');
-   const incoming=stage23PrepareIndividual(restoreData.source,count);
-   const sid=incoming.events[0].sessionId;
-   if(existingRows.some(e=>e.sessionId===sid))throw Error('登録済み実戦です');
-   const combined=existingRows.concat(incoming.events),cps=(priorCheckpointRecord?.value??[]).concat(incoming.checkpoints);
-   validateBackup({manifest:{backupFormatVersion:2,eventCount:combined.length,checkpointCount:cps.length},events:combined,checkpoints:cps});
-   stage23WriteDerived(t,incoming.events,sid);
+   // Only extend a verified prefix. All collision checks and writes share this transaction.
+   const [last,audit]=await Promise.all([req(ms.get('sequence')),req(ms.get(STAGE23_SCOPE_KEY))]);
+   const sequence=last?.value??0;
+   if(!Number.isSafeInteger(sequence)||sequence!==count)throw Error('保存済み記録の順序に不整合があります');
+   const tail=count?await req(es.index('commitSequence').get(count)):null;
+   const basis=await stage23ReadListBasis(t,count,tail?.eventId||'');
+   if(!basis||(count&&(!tail||audit?.value?.version!==1||audit.value.sequence!==count||audit.value.tailId!==tail.eventId)))throw Error('既存一覧・監査情報を確認できません。個別追加を停止しました');
+   const incoming=stage23PrepareIndividual(restoreData.source,count),sid=incoming.events[0].sessionId;
+   if(!Number.isSafeInteger(count+incoming.events.length)||!stage23ScopeAudit(incoming.events))throw Error('追加イベントの範囲または連番が不正です');
+   if(basis.summaries.some(e=>e.sessionId===sid)||await req(es.index('sessionId').count(sid)))throw Error('登録済み実戦です');
+   for(const e of incoming.events){
+    if(await req(es.count(e.eventId)))throw Error('既存イベントIDと重複しています');
+   }
+   for(const op of new Set(incoming.events.map(e=>e.operationId))){
+    if(await req(es.index('operationId').count(op)))throw Error('既存操作IDと重複しています');
+   }
+   const cps=(priorCheckpointRecord?.value??[]).concat(incoming.checkpoints);
+   const sessions=new Set(basis.summaries.map(e=>e.sessionId));sessions.add(sid);
+   validateBackupCheckpoints(cps,[],{sessions,count:count+incoming.events.length});
+   const records=stage23DerivedRecords(incoming.events,sid);
+   const end=incoming.events.at(-1),after=stage23MakePosition(end.commitSequence,count+incoming.events.length,end.eventId);
+   if(records.length!==1||!stage23AdvanceListManifest(basis.manifest,basis.summaries,basis.position,after,sid,records[0].summary))throw Error('追加後の一覧整合性を確認できません');
+   stage23WriteDerived(t,incoming.events,sid,null,basis);
    await stage23RestoreBatches(es,incoming.events,(n,total)=>report('復元処理中：'+n+' / '+total+'件（未確定）'));
    if(cps.length)ms.put({key:checkpointKey,value:cps});
-   ms.put({key:'sequence',value:combined.length});
-   ms.delete(STAGE23_SCOPE_KEY);
+   ms.put({key:'sequence',value:after.sequence});
+   ms.put({key:STAGE23_SCOPE_KEY,value:{version:1,sequence:after.sequence,tailId:after.tailId}});
+
   }else{
    stage23WriteDerived(t,restoreData.events,null);
    await stage23RestoreBatches(es,restoreData.events,(n,total)=>report('復元処理中：'+n+' / '+total+'件（未確定）'));
@@ -4528,7 +4550,7 @@ $('restoreBtn').onclick=async(progress=null)=>{
  }
  // Keep the write fence active until the committed DB state is loaded into the UI.
  // A successful IDB commit cannot be rolled back if UI refresh subsequently fails.
- validatedImport=null;restoreData=null;existing=null;t=null;$('restoreBtn').disabled=true;
+ validatedImport=null;restoreData=null;t=null;$('restoreBtn').disabled=true;
  report('実戦記録を保存しました。画面を更新しています。');
  // Release imported objects before allocating the independent durable readback.
  await new Promise(resolve=>setTimeout(resolve,0));
