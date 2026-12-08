@@ -95,13 +95,13 @@ const directMessage=document.createElement('p');
 directMessage.id='p8-direct-status';directMessage.setAttribute('role','status');directMessage.setAttribute('aria-live','polite');
 directMessage.textContent='ぶどう・チェリーは保存処理に直接接続。';
 document.querySelector('[data-p31="grapeBtn"]')?.closest('.button-grid')?.after(directMessage);
-function setDirectStatus(message){directMessage.textContent=message;const inline=document.getElementById('stage14-input-feedback');if(inline)inline.textContent=message;}
+function setDirectStatus(message){directMessage.textContent=message;directMessage.hidden=!message;const inline=document.getElementById('stage14-input-feedback');if(inline)inline.textContent=message;}
 function updateDirectButtons(){
  let ready=false;
  try{ready=!!frame.contentWindow?.__p8CountApi?.state().ready;}catch(_e){}
  let bonusState;try{bonusState=frame.contentWindow?.__p8CountApi?.bonusActions();}catch(_e){}
  const blocked=!ready||p8WriteBlocked()||!bonusState?.ready||!!bonusState.completion||bonusState.pendingCount>0;
- for(const id of ['p8-games-submit','p8-games','jgl15-keypad-open','p8-quick50','p8-quick100','p8-stage14-minus10']){
+ for(const id of ['p8-games-submit','p8-games','jgl15-keypad-open','p8-quick50','p8-stage14-minus10']){
   const el=document.getElementById(id);if(el)el.disabled=blocked;
  }
  for(const id of ['bbBtn','rbBtn']){const el=document.querySelector(`[data-p31="${id}"]`);if(el)el.disabled=blocked;}
@@ -170,7 +170,7 @@ async function directCount(role){
  try{
    const result=await api.count(role);
    if(result.status==='saved-and-refreshed'){perfOK=true;
-     setDirectStatus(`${role==='grape'?'ぶどう':'チェリー'}を保存しました。`);sync();window.__stage12Flash?.(role);
+     setDirectStatus('');sync();window.__stage12Flash?.(role);
    } else if(result.status==='rejected'){
      setDirectStatus('入力は受け付けられませんでした。実戦画面の状態を確認してください。');
    } else {
@@ -283,7 +283,7 @@ bonusDialog.querySelector('#p8-bonus-save').addEventListener('click',async()=>{
   if(typeof api.awardBonusAtGames!=='function'){feedback.textContent='工程19の保存機能に接続できません。保存していません。';return;}
   const result=await api.awardBonusAtGames(type,trigger,stage19BonusDraft,stage19BonusContext.measuredBoth,stage19BonusContext.current,stage19BonusContext.sessionId);
   if(result.status==='saved-and-refreshed'){perfOK=true;
-   bonusDialog.close();bonusType=null;setDirectStatus(type+'を保存しました。');sync();window.__stage12Flash?.(type);
+   bonusDialog.close();bonusType=null;setDirectStatus('');sync();window.__stage12Flash?.(type);
   }else if(result.status==='rejected'){feedback.textContent=result.reason||'操作を受け付けられませんでした。実戦状態を確認してください。';}
   else {directUncertain=true;feedback.textContent='保存結果を確認できません。再操作しないで保存照合を行ってください。';setDirectStatus(feedback.textContent);}
  }catch(_e){directUncertain=true;feedback.textContent='保存結果不明です。再操作しないでください。';setDirectStatus(feedback.textContent);}
@@ -775,11 +775,11 @@ async function directGames(change=null,stage19Entry=null){
  if(bonusState.completion||bonusState.pendingCount>0){
    await showIncompleteBonusWarning();return;
  }
- const perfStarted=performance.now(),perfKey=change===50?'+50G':change===100?'+100G':change===-10?'-10G':'G直接入力';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('現在Gを保存しています…');
+ const perfStarted=performance.now(),perfKey=change===50?'+50G':change===-10?'-10G':'G直接入力';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('現在Gを保存しています…');
  try{
    const result=await api.setCurrentGames(target,document.getElementById('p8-measured').checked);
    if(result.status==='saved-and-refreshed'){perfOK=true;
-     field.value='';setDirectStatus('現在G '+target+'G を保存しました。');sync();
+     field.value='';setDirectStatus(change===-10?'現在G '+target+'G に訂正しました。':'');sync();
    }else if(result.status==='rejected')setDirectStatus(result.reason||'入力できません。実戦状態を確認してください。');
    else{directUncertain=true;setDirectStatus('保存結果が不明です。再入力せず「保存データを確認」を使ってください。');}
  }catch(_e){directUncertain=true;setDirectStatus('保存結果が不明です。再入力せず保存記録を照合してください。');}
@@ -792,7 +792,7 @@ window.__stage19NormalKeypad=Object.freeze({
 });
 document.getElementById('p8-games-submit').addEventListener('click',()=>void directGames());
 document.getElementById('p8-games').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('p8-games').blur();void directGames();}});
-for(const [id,n] of [['p8-quick50',50],['p8-quick100',100],['p8-stage14-minus10',-10]])document.getElementById(id)?.addEventListener('click',()=>void directGames(n));
+for(const [id,n] of [['p8-quick50',50],['p8-stage14-minus10',-10]])document.getElementById(id)?.addEventListener('click',()=>void directGames(n));
 // Stage14 Candidate3: hide the legacy -50G shortcut; retain P31 cancellation API for historical records.
 // UI preference only; never retroactively changes any GAMES_RECORDED event or inference denominator.
 const measuredEl=document.getElementById('p8-measured');
