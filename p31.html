@@ -3742,9 +3742,49 @@ function stage23PersonalSummary(){
  const bonuses=s.bonuses.filter(b=>!b.pendingReview);
  return Object.freeze({personalG:s.g,bb:bonuses.filter(b=>b.bonusType==='BB').length,rb:bonuses.filter(b=>b.bonusType==='RB').length});
 }
+// Stage24 F-007: read-only hall projection. No persistence or history fetch.
+// The current segment must have a fresh, complete hall observation.
+let stage24ZeroAnchor=null,stage24HallCache=null;
+function stage24HallSummary(){
+ const s=project?.get(active);
+ if(!s)return null;
+ const snap=s.snapshots.at(-1);
+ const invalid=reason=>Object.freeze({ok:false,reason});
+ if(!snap)return invalid('ホール累計未入力');
+ if(snap.segmentId!==s.segment)return invalid('再開後のホール累計を入力してください');
+ const valid=n=>Number.isSafeInteger(n)&&n>=0;
+ if(!valid(snap.totalG)||!valid(snap.bb)||!valid(snap.rb)||snap.bb+snap.rb>snap.totalG||!Number.isSafeInteger(snap.commitSequence))return invalid('ホール累計G・BB・RBを入力してください');
+ if(snap.totalG===0&&snap.currentG!==0)return invalid('0G開始の観測値を確認してください');
+ const prev=stage24HallCache;
+ if(prev&&prev.id===s.id&&prev.snapshots===s.snapshots&&prev.bonuses===s.bonuses&&prev.segment===s.segment&&prev.g===s.g&&prev.hall===s.hallTotalLive)return prev.value;
+ let games=s.hallTotalLive;
+ // Legacy projection treats a zero-start snapshot as the whole personal G.
+ // Subtract games recorded before this observation, once per replay/snapshot.
+ if(snap.totalG===0){
+  if(!stage24ZeroAnchor||stage24ZeroAnchor.id!==s.id||stage24ZeroAnchor.snapshots!==s.snapshots){
+   const rows=correctedEvents(stage23SessionRows(s.id));
+   if(!rows.some(e=>e.eventId===snap.eventId))return invalid('ホール観測の履歴を確認できません');
+   const before=rows.filter(e=>e.type==='GAMES_RECORDED'&&e.commitSequence<snap.commitSequence).reduce((n,e)=>n+e.delta,0);
+   stage24ZeroAnchor={id:s.id,snapshots:s.snapshots,before};
+  }
+  games=s.g-stage24ZeroAnchor.before;
+ }
+ let bb=snap.bb,rb=snap.rb,pending=0;
+ for(const bonus of s.bonuses){
+  if(!Number.isSafeInteger(bonus.commitSequence))return invalid('当選履歴を確認できません');
+  if(bonus.commitSequence<=snap.commitSequence)continue;
+  if(bonus.segmentId!==s.segment)return invalid('遊技区間を確認してください');
+  if(bonus.pendingReview){pending++;continue;}
+  if(bonus.bonusType==='BB')bb++;else if(bonus.bonusType==='RB')rb++;
+ }
+ const value=valid(games)&&games>=snap.totalG&&bb+rb<=games?Object.freeze({ok:true,games,bb,rb,pending}):invalid('ホール累計と本人記録を確認してください');
+ stage24HallCache={id:s.id,snapshots:s.snapshots,bonuses:s.bonuses,segment:s.segment,g:s.g,hall:s.hallTotalLive,value};
+ return value;
+}
 window.__p8ViewsApi=Object.freeze({
  revision:stage23ViewRevision,
  personalSummary:stage23PersonalSummary,
+ hallSummary:stage24HallSummary,
  // Read-only listing from the already projected P31 sessions, never from a second DB.
  listSessions(){
    const items=stage23ListForDisplay();

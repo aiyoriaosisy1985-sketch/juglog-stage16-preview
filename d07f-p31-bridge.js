@@ -938,8 +938,21 @@ function syncCompletion(){
 
 const map={totalG:'live-total',personalG:'live-personal',currentG:'live-current',bbN:'live-bb',rbN:'live-rb',grapeN:'live-grape',cherryN:'live-cherry',hallBBRate:'live-bb-rate',hallRBRate:'live-rb-rate',hallCombinedRate:'live-combined-rate',grapeRate:'live-grape-rate',cherryRate:'live-cherry-rate',hallProbBase:'live-prob-base'};
 const missing=id=>id==='live-prob-base'?'観測待ち':'—';
+function stage24RenderHall(info){
+ const ok=info?.ok===true;
+ const rate=n=>ok&&info.games>0&&n>0?'1/'+(info.games/n).toFixed(2):'—';
+ const set=(id,value)=>{const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value;};
+ set('stage24-hall-base',ok?(info.pending?'観測＋本人記録・保留'+info.pending+'件を除外':'観測＋本人記録'):(info?.reason||'ホール累計未入力'));
+ set('stage24-hall-g',ok?info.games.toLocaleString()+'G':'—');
+ set('stage24-hall-bb',ok?info.bb+'回':'—');
+ set('stage24-hall-rb',ok?info.rb+'回':'—');
+ set('stage24-hall-combined',ok?(info.bb+info.rb)+'回':'—');
+ set('stage24-hall-bb-rate',rate(info?.bb));
+ set('stage24-hall-rb-rate',rate(info?.rb));
+ set('stage24-hall-combined-rate',rate(ok?info.bb+info.rb:0));
+}
 let lastSignature='';
-function clear(){for(const target of Object.values(map)){document.getElementById(target).textContent=missing(target);}lastSignature='';}
+function clear(){for(const target of Object.values(map)){document.getElementById(target).textContent=missing(target);}stage24RenderHall(null);lastSignature='';}
 
 function sync(){restoreMeasuredPreference();syncBonusState();syncCompletion();try{
 const doc=frame.contentDocument;if(!doc||doc.readyState!=='complete'){clear();return;}
@@ -984,6 +997,7 @@ try{
   document.getElementById('live-prob-base').textContent='本人記録';
  }
 }catch(_e){/* Keep the prior placeholders when the projection is unavailable. */}
+try{stage24RenderHall(frame.contentWindow?.__p8ViewsApi?.hallSummary?.());}catch(_e){stage24RenderHall({reason:'台全体情報を確認できません'});}
 const capability=frame.contentWindow?.__p8CountApi?.state();
 if(directUncertain||hasJournal()){
  status.textContent='保存照合が必要です。記録の重複を避けるため入力停止中。';
