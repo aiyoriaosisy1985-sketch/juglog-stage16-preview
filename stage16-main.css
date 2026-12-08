@@ -160,7 +160,7 @@ html[data-theme=light] #p8-create-dialog input{background:#fff;color:#173b31;bor
 #panel-play .button-grid{gap:10px;}
 /* Stage18 A: three-column landscape layout; auxiliary actions stay in center. */
 @media (orientation:landscape) and (min-width:640px){
-  #panel-play{--stage18-fruit-top:27px;--stage18-key-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);column-gap:10px;row-gap:3px;align-content:start}
+  #panel-play{--stage18-fruit-top:27px;--stage18-key-height:100%;--stage24-count-size:clamp(24px,3.4vw,32px);--stage24-rate-size:clamp(16px,2.2vw,21px);--stage24-count-bottom:30px;--stage24-bonus-bottom:30px;--stage24-bonus-rate-display:block;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);column-gap:10px;row-gap:3px;align-content:start}
   #panel-play>.heading{grid-column:1/-1;grid-row:1;margin-bottom:3px}
   #panel-play>.statline{grid-column:2;grid-row:2;margin-bottom:0}
   #panel-play>.entry{grid-column:2;grid-row:3 / span 2;align-self:stretch;margin:0;padding:6px 9px 7px}
@@ -182,6 +182,7 @@ html[data-theme=light] #p8-create-dialog input{background:#fff;color:#173b31;bor
   #panel-play>.button-grid>.keywrap:nth-child(4){grid-column:3;grid-row:4 / span 2}
   #panel-play>.button-grid>.keywrap{min-height:0;align-self:stretch}
   #panel-play>:not(.heading):not(.statline):not(.entry):not(.settlement):not(.button-grid){grid-column:1/-1}
+  #panel-graph #p8-estimated-net svg,#panel-graph #stage12-bonus-timeline svg,#panel-graph #p8-net-graph svg,#panel-graph #stage24-grape-content svg{display:block;width:100%;height:auto;max-width:none;}
   html .bottom{height:calc(46px + env(safe-area-inset-bottom));padding:1px 4px max(1px,env(safe-area-inset-bottom))}
   html .bottom button{min-height:44px;font-size:10px;gap:0;border-radius:8px;padding:0 2px}
   html .bottom svg{width:16px;height:16px}
@@ -416,10 +417,11 @@ html[data-theme=light] #p8-since-bb{color:#b51f4a;}html[data-theme=light] #p8-si
 
 #panel-play .button-grid .keywrap>.key{height:var(--stage18-key-height,116px)!important;overflow:hidden;}
 #panel-play .button-grid .key:is(.grape,.cherry) .fruit{height:58px;top:var(--stage18-fruit-top,7px);left:50%;width:96px;transform:translateX(-50%);filter:drop-shadow(0 2px 2px #00160e80);}
-#panel-play .button-grid .key:is(.grape,.cherry) .count{bottom:24px!important;font-size:20px;font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 1px 1px #fff8e54d,0 2px 2px #281206b0;}
-#panel-play .button-grid .key .key-rate{bottom:8px!important;line-height:1.2;font-size:12px;white-space:nowrap;pointer-events:none;font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 2px 3px #0009;}
-#panel-play .button-grid .key:is(.bb,.rb) .count{bottom:17px;font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 1px 1px #fff8e54d,0 2px 2px #281206b0;font-size:20px;line-height:1.08;letter-spacing:0;font-weight:800;}
+#panel-play .button-grid .key:is(.grape,.cherry) .count{bottom:var(--stage24-count-bottom,24px)!important;font-size:var(--stage24-count-size,20px);font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 1px 1px #fff8e54d,0 2px 2px #281206b0;}
+#panel-play .button-grid .key .key-rate{bottom:8px!important;line-height:1.2;font-size:var(--stage24-rate-size,12px);white-space:nowrap;pointer-events:none;font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 2px 3px #0009;}
+#panel-play .button-grid .key:is(.bb,.rb) .count{bottom:var(--stage24-bonus-bottom,17px);font-family:Georgia,"Times New Roman",serif;color:#fff0ca;text-shadow:0 1px 1px #fff8e54d,0 2px 2px #281206b0;font-size:var(--stage24-count-size,20px);line-height:1.08;letter-spacing:0;font-weight:800;}
 #panel-play .button-grid .key:is(.bb,.rb) .symbol{top:18px;font-size:clamp(45px,13.5vw,56px);line-height:1;letter-spacing:-2.5px;font-family:Georgia,"Times New Roman",serif;font-weight:800;color:#fff0ca;-webkit-text-stroke:.45px #ac7e40;text-shadow:0 1px 0 #fff8e5,0 2px 0 #a87836,0 3px 1px #583416,0 4px 3px #160b0ba8;}
+#panel-play .button-grid .stage24-bonus-key-rate{display:var(--stage24-bonus-rate-display,none);}
 #panel-play .button-grid .fruit-minus{z-index:6;}
 #p8-hall-form{scroll-margin-top:18px;scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom));}
 @media(max-width:374px){#panel-play .button-grid .keywrap>.key{height:111px!important;}#panel-play .button-grid .key:is(.grape,.cherry) .fruit{height:48px;}}

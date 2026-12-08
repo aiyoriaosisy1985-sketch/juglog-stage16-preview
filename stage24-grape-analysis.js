@@ -68,7 +68,7 @@ function render(){
   const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 220');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人Gに対する記録時点の累計ぶどう確率');
   const add=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt!==undefined)e.textContent=txt;svg.append(e);return e;};
   let lo=Infinity,hi=-Infinity;for(const p of valid){lo=Math.min(lo,p.rate);hi=Math.max(hi,p.rate);}lo=Math.max(0,lo-.25);hi+=.25;
-  const x=n=>48+n/Math.max(1,r.g)*278,y=n=>185-(n-lo)/(hi-lo)*160;
+  const x=n=>48+n/Math.max(1,r.g)*278,y=n=>25+(n-lo)/(hi-lo)*160;
   for(let i=0;i<5;i++){const n=lo+(hi-lo)*i/4;add('line',{x1:48,x2:326,y1:y(n),y2:y(n),stroke:'currentColor',opacity:.18});add('text',{x:44,y:y(n)+3,'text-anchor':'end','font-size':10,fill:'currentColor'},'1/'+n.toFixed(1));}
   for(const n of [0,Math.round(r.g/2),r.g])add('text',{x:x(n),y:205,'text-anchor':n===0?'start':n===r.g?'end':'middle','font-size':10,fill:'currentColor'},n+'G');
   // Bounded rendering; keep exact calculation and break lines at missing points.

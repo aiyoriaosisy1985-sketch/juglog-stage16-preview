@@ -952,7 +952,7 @@ function stage24RenderHall(info){
  set('stage24-hall-combined-rate',rate(ok?info.bb+info.rb:0));
 }
 let lastSignature='';
-function clear(){for(const target of Object.values(map)){document.getElementById(target).textContent=missing(target);}stage24RenderHall(null);lastSignature='';}
+function clear(){for(const target of Object.values(map)){document.getElementById(target).textContent=missing(target);}stage24RenderHall(null);for(const id of ['stage24-bb-key-rate','stage24-rb-key-rate'])document.getElementById(id).textContent='—';lastSignature='';}
 
 function sync(){restoreMeasuredPreference();syncBonusState();syncCompletion();try{
 const doc=frame.contentDocument;if(!doc||doc.readyState!=='complete'){clear();return;}
@@ -992,7 +992,9 @@ try{
   const g=Number(sess.personalG),bb=Number(sess.bb),rb=Number(sess.rb);
   const format=(n)=>Number.isFinite(g)&&g>0&&Number.isFinite(n)&&n>0?'1/'+(g/n).toFixed(2):'—';
   document.getElementById('live-bb-rate').textContent=format(bb);
+  document.getElementById('stage24-bb-key-rate').textContent=format(bb);
   document.getElementById('live-rb-rate').textContent=format(rb);
+  document.getElementById('stage24-rb-key-rate').textContent=format(rb);
   document.getElementById('live-combined-rate').textContent=format(bb+rb);
   document.getElementById('live-prob-base').textContent='本人記録';
  }
