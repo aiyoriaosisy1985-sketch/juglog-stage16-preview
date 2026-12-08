@@ -93,7 +93,7 @@ window.__d07fForegroundValid=epoch=>foregroundUnchanged(epoch);
 function hasJournal(){try{return !!frame.contentWindow?.__p8ReconcileApi?.journal().blocked;}catch(_e){return true;}}
 const directMessage=document.createElement('p');
 directMessage.id='p8-direct-status';directMessage.setAttribute('role','status');directMessage.setAttribute('aria-live','polite');
-directMessage.textContent='ぶどう・チェリーは保存処理に直接接続。';
+directMessage.textContent='';directMessage.hidden=true;
 document.querySelector('[data-p31="grapeBtn"]')?.closest('.button-grid')?.after(directMessage);
 function setDirectStatus(message){directMessage.textContent=message;directMessage.hidden=!message;const inline=document.getElementById('stage14-input-feedback');if(inline)inline.textContent=message;}
 function updateDirectButtons(){
@@ -166,7 +166,7 @@ async function directCount(role){
  try{bonusState=api.bonusActions();}catch(_e){}
  if(!bonusState||!bonusState.ready){setDirectStatus('ボーナス状態を確認できません。保存はしていません。');return;}
  if(bonusState.completion||bonusState.pendingCount>0){await showIncompleteBonusWarning();return;}
- const perfStarted=performance.now(),perfKey=role==='grape'?'ぶどう':'チェリー';let perfOK=false;directPending=true;updateDirectButtons();setDirectStatus('保存処理中…');
+ const perfStarted=performance.now(),perfKey=role==='grape'?'ぶどう':'チェリー';let perfOK=false;directPending=true;updateDirectButtons();
  try{
    const result=await api.count(role);
    if(result.status==='saved-and-refreshed'){perfOK=true;

@@ -251,7 +251,7 @@ html[data-theme=light] #p8-create-dialog input{background:#fff;color:#173b31;bor
 #panel-play .key{position:relative;min-width:0;width:100%;touch-action:manipulation;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;overflow:hidden;}
 #panel-play .key .symbol,#panel-play .key .count{position:relative;min-width:0;max-width:100%;line-height:1.12;text-align:center;overflow-wrap:anywhere;}
 #panel-play .key .count{font-variant-numeric:tabular-nums;}
-#panel-play .key:active:not(:disabled){transform:translateY(2px) scale(.985);filter:brightness(1.12);}
+#panel-play .key:active:not(:disabled){transform:none;filter:brightness(1.12);}
 
 #panel-play .settlement .complete{min-width:0;}
 #panel-play .rates{margin-top:10px;padding:11px;}
@@ -291,7 +291,7 @@ html[data-theme=light] #panel-play .settlement .complete:disabled{opacity:.57;}
 #panel-play .button-grid .key .symbol{display:block;position:absolute;left:3px;right:3px;top:21px;line-height:1.02;text-align:center;overflow-wrap:normal;font-size:clamp(26px,8vw,49px);}
 #panel-play .button-grid .key:is(.grape,.cherry) .symbol{font-size:clamp(21px,6vw,32px);top:27px;letter-spacing:-.04em;}
 #panel-play .button-grid .key .count{display:block;position:absolute;left:3px;right:3px;bottom:8px;top:auto;line-height:1.1;text-align:center;overflow-wrap:normal;font-size:clamp(15px,4vw,18px);white-space:nowrap;}
-#panel-play .button-grid .key:active:not(:disabled){transform:translateY(2px) scale(.99);filter:brightness(1.08);}
+#panel-play .button-grid .key:active:not(:disabled){filter:brightness(1.08);}
 #panel-play .button-grid .key:disabled{opacity:.55;cursor:not-allowed;}
 /* Actual integrated game entry is .p8-games-form (not the old .entrycontrols). */
 #panel-play .p8-games-form{display:grid;min-width:0;}
