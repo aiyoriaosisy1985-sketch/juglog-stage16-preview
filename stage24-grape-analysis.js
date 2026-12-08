@@ -8,7 +8,7 @@ function build(snap){
  const rate=(games,count,valid)=>valid&&games>0&&count>0?games/count:null;
  function point(){
   if(g<=0)return;
-  const p={g,grape,rate:rate(g,grape,measured===g&&!uncertain)};
+  const p={g,grape,rate:rate(g,grape,measured===g&&!uncertain&&tail===0&&grape<=g)};
   if(points.at(-1)?.g===g)points[points.length-1]=p;else points.push(p);
  }
  function finish(type){
@@ -31,7 +31,11 @@ function build(snap){
     if(!valid){intervalUncertain=true;uncertain=true;}
     if(valid){if(e.bonusType==='BB')bb++;else if(e.bonusType==='RB')rb++;else return {ok:false,reason:'当選種別不明'};}
     // A saved G checkpoint is a record-time estimate, not a per-spin observation.
-    if(tail>0){intervalUncertain=true;uncertain=true;}
+    // Confirmed bonus closes the recorded interval even when fruit was entered after G.
+    // No individual fruit position is inferred. Impossible counts stay unverified.
+    if(valid&&ig>0&&ir<=ig)tail=0;
+    else if(tail>0){intervalUncertain=true;uncertain=true;}
+    if(ir>ig){intervalUncertain=true;uncertain=true;}
     point();finish(valid?e.bonusType:'保留当選');blocked=true;break;}
    case 'BONUS_COMPLETED': blocked=false;break;
    case 'SESSION_PAUSED':
@@ -43,12 +47,12 @@ function build(snap){
  if(g!==s.personalG||grape!==s.grape||measured!==s.measuredG||bb!==s.bb||rb!==s.rb)return {ok:false,reason:'保存済み集計と一致しないため表示を停止しました。'};
  const current={type:blocked?'消化待ち':'未当選',g:ig,grape:ir,rate:rate(ig,ir,im===ig&&!intervalUncertain&&tail===0),incomplete:im!==ig||intervalUncertain||tail>0};
  if(!blocked||ig||ir)rows.push(current);
- return {ok:true,g,grape,measured,tail,points,rows,rate:rate(g,grape,measured===g&&!uncertain&&tail===0)};
+ return {ok:true,g,grape,measured,tail,points,rows,rate:rate(g,grape,measured===g&&!s.hasUnmeasuredG&&!uncertain&&tail===0&&grape<=g)};
 }
 root.Stage24Grape=Object.freeze({build});
 if(typeof document==='undefined')return;
 const panel=document.getElementById('panel-graph'),area=document.getElementById('stage24-grape-area'),frame=document.getElementById('p31-frame');if(!panel||!area||!frame)return;
-const mode=document.getElementById('stage24-graph-mode'),host=document.getElementById('stage24-grape-content');
+const mode={value:'net'},buttons=[...document.querySelectorAll('[data-stage24-graph-mode]')],host=document.getElementById('stage24-grape-content');
 const otherIds=['p8-estimated-net','stage12-bonus-timeline','p8-net-graph'];
 let lastApi=null,lastRev=null,result=null,page=0;
 const ns='http://www.w3.org/2000/svg',fmt=n=>n===null?'—':'1/'+n.toFixed(2);
@@ -57,7 +61,7 @@ function render(){
  host.replaceChildren();if(!result?.ok){el('p',result?.reason||'実戦データを読み込み中',host);return;}
  const r=result;
  if(mode.value==='grape'){
-  el('h2','累計ぶどう確率推移',host);el('p','本人 '+r.g.toLocaleString()+'G ／ ぶどう '+r.grape+'回 ／ '+fmt(r.rate),host);
+  el('h2','累計ぶどう確率推移',host).className='section-title';el('p','本人 '+r.g.toLocaleString()+'G ／ ぶどう '+r.grape+'回 ／ '+fmt(r.rate),host);
   if(r.tail)el('p','G未確定のぶどう '+r.tail+'回（確率未確定）',host);
   const all=r.points,valid=all.filter(p=>p.rate!==null);
   if(!valid.length){el('p','表示できる確定実測点がありません。',host);return;}
@@ -71,13 +75,13 @@ function render(){
   const stride=Math.max(1,Math.ceil(all.length/600));let d='',open=false;
   all.forEach((p,i)=>{if(p.rate===null){open=false;return;}if(i%stride!==0&&i!==all.length-1&&open)return;d+=(open?'L':'M')+x(p.g)+' '+y(p.rate);open=true;});
   add('path',{d,fill:'none',stroke:'#48b78e','stroke-width':2});const last=valid.at(-1);add('circle',{cx:x(last.g),cy:y(last.rate),r:3,fill:'#48b78e'});host.append(svg);
-  el('p','記録時点の推移です。未実測・未確定Gは補完せず、個々の成立Gは推定しません。',host);
+  el('p','G入力・当選確定時点の記録値です。個々の成立Gは推定しません。未実測・未確定Gは補完しません。',host);
  }else{
-  el('h2','当選間ぶどう確率',host);el('p','本人累計 '+r.g+'G ／ '+r.grape+'回 ／ '+fmt(r.rate),host);
+  el('h2','当選間ぶどう確率',host).className='section-title';el('p','本人累計 '+r.g+'G ／ '+r.grape+'回 ／ '+fmt(r.rate),host);
   const table=el('table',undefined,host);table.style.width='100%';table.style.borderCollapse='collapse';
   const tr=el('tr',undefined,el('thead',undefined,table));for(const label of ['当選','区間G','ぶどう','確率'])el('th',label,tr);
   const body=el('tbody',undefined,table),size=100,max=Math.max(0,Math.ceil(r.rows.length/size)-1);page=Math.min(page,max);
-  for(const row of r.rows.slice(page*size,(page+1)*size)){const t=el('tr',undefined,body);for(const value of [row.type,row.g+'G',row.grape+'回',fmt(row.rate)]){const td=el('td',value,t);td.style.textAlign='center';td.style.padding='6px 1px';td.style.borderBottom='1px solid var(--line, #61786d)';}if(row.incomplete)t.title='未実測または未確定';}
+  for(const row of r.rows.slice(page*size,(page+1)*size)){const t=el('tr',undefined,body);for(const value of [row.type,row.g+'G',row.grape+'回',fmt(row.rate)]){const td=el('td',value,t);td.style.textAlign='center';td.style.padding='6px 1px';td.style.borderBottom='1px solid var(--line, #61786d)';if(value===row.type&&['BB','RB'].includes(row.type)){td.className=row.type==='BB'?'stage24-bb-label':'stage24-rb-label';}}if(row.incomplete)t.title='未実測または未確定';}
   if(max){const prev=el('button','前へ',host);prev.disabled=page===0;prev.onclick=()=>{page--;render();};el('span',' '+(page+1)+' / '+(max+1)+' ',host);const next=el('button','次へ',host);next.disabled=page===max;next.onclick=()=>{page++;render();};}
   el('p','—：未実測・未確定・ぶどう0回。中断区間と現在の未当選区間は別表示。',host);
  }
@@ -90,9 +94,10 @@ function update(force=false){
 }
 function select(){
  const net=mode.value==='net';area.hidden=net;for(const id of otherIds){const node=document.getElementById(id);if(node)node.hidden=!net;}
+ for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn.dataset.stage24GraphMode===mode.value));
  page=0;update(true);
 }
-mode.addEventListener('change',select);
+for(const btn of buttons)btn.addEventListener('click',()=>{mode.value=btn.dataset.stage24GraphMode;select();});
 if(typeof MutationObserver==='function')new MutationObserver(()=>update()).observe(panel,{attributes:true,attributeFilter:['hidden']});
 frame.addEventListener('load',()=>{lastApi=lastRev=null;update(true);});document.addEventListener('visibilitychange',()=>update());setInterval(update,1400);select();
 })(typeof window!=='undefined'?window:globalThis);

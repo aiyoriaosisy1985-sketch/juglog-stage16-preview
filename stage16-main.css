@@ -756,3 +756,10 @@ html[data-theme="light"] .jgl15-result-count{color:#28522a;}
 html[data-theme="light"] .jgl15-result-detail{color:#345a43;}
 html[data-theme="light"] #panel-play .p8-session-actions{background:radial-gradient(ellipse 115% 57% at 36% -13%,#ffffffe6,transparent 80%),linear-gradient(155deg,#e6f3e9 0%,#c9e2d4 56%,#b7d8c6 100%);border-color:#7daa93;box-shadow:inset 0 1px 1px #fff,inset 0 -2px 3px #7fae9745,0 5px 12px #27503b32;color:#194735;}
 
+
+/* Stage24 graph switch and analysis labels: new components, no override patch. */
+.stage24-graph-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.stage24-graph-switch button{min-width:0;min-height:44px;padding:6px 2px;border:1px solid var(--stroke,#64866f);border-radius:9px;color:inherit;background:transparent;font-size:clamp(11px,3vw,14px);font-weight:700;}
+.stage24-graph-switch button[aria-pressed="true"]{background:#285c49;color:#fff;border-color:#c5ad73;}
+.stage24-bb-label{color:#f58ca5;font-weight:700;}.stage24-rb-label{color:#81baff;font-weight:700;}
+html[data-theme="light"] .stage24-bb-label{color:#a82945;}html[data-theme="light"] .stage24-rb-label{color:#155da5;}
