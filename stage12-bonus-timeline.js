@@ -48,7 +48,16 @@ function render(snap){
  const details=document.createElement('details');details.className='stage12-timeline-details';const button=document.createElement('summary');button.textContent='当選位置の一覧';details.append(button);
  const list=document.createElement('ol');for(const a of result.awards){const item=document.createElement('li');item.textContent=a.type+' 当選時 '+(a.currentG===null?'G未設定':a.currentG+'G')+'（本人累計 '+a.games.toLocaleString('ja-JP')+'G付近）';list.append(item);}details.append(list);area.append(details);
 }
-let last='';function update(){if(document.hidden||panel.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_e){}const sign=String(window.matchMedia('(orientation:landscape) and (min-width:640px)').matches)+JSON.stringify(snap??null);if(sign!==last){render(snap);last=sign;}}
+let last='',lastApi=null,lastRev=null,lastWide=null;
+function update(){
+ if(document.hidden||panel.hidden)return;
+ if(panel.querySelector('[data-stage24-graph-mode="net"][aria-pressed="false"]')){area.hidden=true;last='';lastRev=null;return;}
+ const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches;
+ let api,rev,snap;try{api=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi;rev=api?.revision?.();if(rev&&api===lastApi&&rev===lastRev&&wide===lastWide)return;snap=api?.snapshot()}catch(_e){}
+ const sign=String(wide)+JSON.stringify(snap??null);if(sign!==last){render(snap);last=sign;}
+ lastApi=api;lastRev=rev;lastWide=wide;
+}
+panel.addEventListener('stage24graphmodechange',update);
 // Stage23: display-only polling; refresh when the graph becomes visible.
 if(typeof MutationObserver==='function')new MutationObserver(update).observe(panel,{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('visibilitychange',update);

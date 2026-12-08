@@ -114,7 +114,16 @@ if(typeof module!=='undefined'&&module.exports)module.exports={build,models:MODE
 if(typeof document==='undefined')return;
 const parent=document.getElementById('panel-graph');if(!parent)return;
 const area=document.createElement('section');area.id='p8-estimated-net';area.className='section-card';const old=parent.querySelector('.section-card');parent.insertBefore(area,old);
-let prev='';function update(){if(document.hidden||parent.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_){}const sig=String(window.matchMedia('(orientation:landscape) and (min-width:640px)').matches)+JSON.stringify(snap);if(sig!==prev){render(snap);prev=sig;}}
+let prev='',lastApi=null,lastRev=null,lastWide=null;
+function update(){
+ if(document.hidden||parent.hidden||area.hidden||parent.querySelector('[data-stage24-graph-mode="net"][aria-pressed="false"]'))return;
+ const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches;
+ let api,rev,snap;try{api=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi;rev=api?.revision?.();if(rev&&api===lastApi&&rev===lastRev&&wide===lastWide)return;snap=api?.snapshot()}catch(_){}
+ const sig=String(wide)+JSON.stringify(snap);
+ if(sig!==prev){render(snap);prev=sig;}
+ lastApi=api;lastRev=rev;lastWide=wide;
+}
+parent.addEventListener('stage24graphmodechange',update);
 // Stage23: display-only polling; refresh when the graph becomes visible.
 if(typeof MutationObserver==='function')new MutationObserver(update).observe(parent,{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('visibilitychange',update);

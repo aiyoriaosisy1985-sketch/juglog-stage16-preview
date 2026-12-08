@@ -99,7 +99,7 @@ function update(force=false){
 function select(){
  const net=mode.value==='net';area.hidden=net;for(const id of otherIds){const node=document.getElementById(id);if(node)node.hidden=!net;}
  for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn.dataset.stage24GraphMode===mode.value));
- page=0;update(true);
+ page=0;panel.dispatchEvent(new Event('stage24graphmodechange'));update(true);
 }
 for(const btn of buttons)btn.addEventListener('click',()=>{mode.value=btn.dataset.stage24GraphMode;select();});
 if(typeof MutationObserver==='function')new MutationObserver(()=>update()).observe(panel,{attributes:true,attributeFilter:['hidden']});

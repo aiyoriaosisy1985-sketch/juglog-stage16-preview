@@ -13,10 +13,8 @@ function series(events){
  }
  return points;
 }
-function render(){
+function render(snap){
  const host=document.getElementById('p8-net-graph');if(!host)return;
- const frame=document.getElementById('p31-frame');let snap;
- try{snap=frame?.contentWindow?.__p8ViewsApi?.snapshot();}catch(_e){}
  host.replaceChildren();
  const title=document.createElement('h3');title.textContent='差枚の実測記録';host.append(title);
  const note=document.createElement('p');note.className='p8-net-note';
@@ -36,5 +34,22 @@ function render(){
  host.append(svg);note.textContent='実測 '+pts.length+'点／最終 '+pts.at(-1).net.toLocaleString('ja-JP')+'枚。ゲーム数は本人記録G。観測間は補間せず、ホール表示の総Gとも混同しません。';host.append(note);
 }
 root.P8NetGraph={series};
-const container=document.getElementById('p8-graph-content');if(container){const area=document.createElement('section');area.id='p8-net-graph';container.insertAdjacentElement('afterend',area);let signature='';const update=()=>{if(document.hidden||document.getElementById('panel-graph')?.hidden||area.hidden)return;let snap;try{snap=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi?.snapshot()}catch(_e){}const sig=String(window.matchMedia('(orientation:landscape) and (min-width:640px)').matches)+JSON.stringify(snap?.ok?{id:snap.session?.id,events:snap.events?.filter(e=>e.type==='NET_MEDALS_OBSERVED'||e.type==='GAMES_RECORDED')}:null);if(sig!==signature){signature=sig;render()}};window.matchMedia('(orientation:landscape) and (min-width:640px)').addEventListener('change',update);setInterval(update,1400);update()}
+const container=document.getElementById('p8-graph-content');
+if(container){
+ const area=document.createElement('section');area.id='p8-net-graph';container.insertAdjacentElement('afterend',area);
+ const panel=document.getElementById('panel-graph');let signature='',lastApi=null,lastRev=null,lastWide=null;
+ function update(){
+  if(document.hidden||panel?.hidden||area.hidden||panel?.querySelector('[data-stage24-graph-mode="net"][aria-pressed="false"]'))return;
+  const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches;
+  let api,rev,snap;try{api=document.getElementById('p31-frame')?.contentWindow?.__p8ViewsApi;rev=api?.revision?.();if(rev&&api===lastApi&&rev===lastRev&&wide===lastWide)return;snap=api?.snapshot()}catch(_e){}
+  const sig=String(wide)+JSON.stringify(snap?.ok?{id:snap.session?.id,events:snap.events?.filter(e=>e.type==='NET_MEDALS_OBSERVED'||e.type==='GAMES_RECORDED')}:null);
+  if(sig!==signature){render(snap);signature=sig;}
+  lastApi=api;lastRev=rev;lastWide=wide;
+ }
+ if(panel){panel.addEventListener('stage24graphmodechange',update);if(typeof MutationObserver==='function')new MutationObserver(update).observe(panel,{attributes:true,attributeFilter:['hidden']});}
+ document.addEventListener('visibilitychange',update);
+ document.getElementById('p31-frame')?.addEventListener('load',update);
+ window.matchMedia('(orientation:landscape) and (min-width:640px)').addEventListener('change',update);
+ setInterval(update,1400);update();
+}
 })(typeof window!=='undefined'?window:globalThis);
