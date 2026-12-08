@@ -160,21 +160,27 @@ html[data-theme=light] #p8-create-dialog input{background:#fff;color:#173b31;bor
 #panel-play .button-grid{gap:10px;}
 /* Stage18 A: three-column landscape layout; auxiliary actions stay in center. */
 @media (orientation:landscape) and (min-width:640px){
-  #panel-play{--stage18-fruit-top:27px;--stage18-key-height:100%;--stage24-count-size:clamp(24px,3.4vw,32px);--stage24-rate-size:clamp(16px,2.2vw,21px);--stage24-count-bottom:30px;--stage24-bonus-bottom:30px;--stage24-bonus-rate-display:block;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);column-gap:10px;row-gap:3px;align-content:start}
-  #panel-play>.heading{grid-column:1/-1;grid-row:1;margin-bottom:3px}
+  #panel-play{--stage18-fruit-top:16px;--stage18-key-height:100%;--stage24-count-size:clamp(24px,3.4vw,32px);--stage24-rate-size:clamp(16px,2.2vw,21px);--stage24-count-bottom:30px;--stage24-bonus-bottom:30px;--stage24-bonus-rate-display:block;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);column-gap:10px;row-gap:2px;align-content:start;padding-top:5px;margin-top:3px}
+  .shell>.header{height:44px;min-height:44px;padding-block:0}
+  .shell>.micro{padding-bottom:2px;line-height:1.2}
+  .shell>.micro br{display:none}
+  .shell>.micro b{margin-left:8px}
+  #panel-play>.heading{grid-column:1/-1;grid-row:1;margin-bottom:1px}
   #panel-play>.statline{grid-column:2;grid-row:2;margin-bottom:0}
-  #panel-play>.entry{grid-column:2;grid-row:3 / span 2;align-self:stretch;margin:0;padding:6px 9px 7px}
-  #panel-play>.settlement{grid-column:2;grid-row:5;align-self:stretch;margin:1px 0 0;gap:7px}
-  #panel-play>.settlement .complete{min-height:46px;padding:6px 4px;font-size:clamp(11px,1.5vw,15px)}
-  #panel-play>.entry .entryhead{margin-bottom:3px}
-  #panel-play>.entry .p8-games-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 7px;align-items:center}
+  #panel-play>.statline>.stat{height:52px;padding-block:3px;gap:2px}
+  #panel-play>.entry{grid-column:2;grid-row:3 / span 2;align-self:stretch;margin:0;padding:3px 9px 4px}
+  #panel-play>.settlement{grid-column:2;grid-row:5;align-self:stretch;margin:0;gap:7px}
+  #panel-play>.settlement>button{min-height:44px;padding-block:4px}
+  #panel-play>.settlement .complete{min-height:44px;padding:4px 4px;font-size:clamp(11px,1.5vw,15px)}
+  #panel-play>.entry .entryhead{margin-bottom:0}
+  #panel-play>.entry .p8-games-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 7px;align-items:center}
   #panel-play>.entry .p8-games-form>label[for="p8-games"],
   #panel-play>.entry .p8-games-form>.v122-game-entry-line,
   #panel-play>.entry .p8-games-form>#stage14-input-feedback{grid-column:1/-1}
   #panel-play>.entry .p8-games-form>#stage14-input-feedback{margin:0}
-  #panel-play>.entry .p8-games-form>.p8-measure{grid-column:1;margin:0;padding:0 2px;min-height:46px}
+  #panel-play>.entry .p8-games-form>.p8-measure{grid-column:1;margin:0;padding:0 2px;min-height:44px}
   #panel-play>.entry .p8-games-form>.quick-game-actions{grid-column:2;margin:0;gap:4px}
-  #panel-play>.entry .quick-game-actions button{padding-inline:1px;font-size:clamp(11px,1.4vw,14px)}
+  #panel-play>.entry .quick-game-actions button{min-height:44px;padding-inline:1px;font-size:clamp(11px,1.4vw,14px)}
   #panel-play>.button-grid{display:contents}
   #panel-play>.button-grid>.keywrap:nth-child(1){grid-column:1;grid-row:2 / span 2}
   #panel-play>.button-grid>.keywrap:nth-child(2){grid-column:1;grid-row:4 / span 2}
